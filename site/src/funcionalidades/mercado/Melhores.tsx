@@ -5,6 +5,7 @@ import {
   CAMINHOS, motivo, necessidades, nomeDe, sugerir, temMuitoACrescer, umaCasa, type Alcance, type AlertaDeAlcance, type Caminho, type Falta,
   type Necessidade, type Sugestao,
 } from '../../dominio/busca'
+import { diaComAno } from '../../dominio/datas'
 import { POSICAO } from '../../dominio/formacoes'
 import { SEM_TAXA } from '../../dominio/preco'
 import { Vazio } from '../../estrutura/Pagina'
@@ -53,8 +54,9 @@ function descreverFalta({ caminho, jaSugerido, foraDoAlcance, foraDaVerba, menor
   return `${QUEM[caminho]} atende a esse critério.`
 }
 
-function titulo({ tipo, posicao, referencia }: Necessidade): string {
+function titulo({ tipo, posicao, referencia, retorno }: Necessidade, hoje: string): string {
   const nome = POSICAO[posicao].nome.toLowerCase()
+  if (tipo === 'cobertura' && referencia && retorno) return `Cobrir ${nomeDe(referencia)}, fora até ${diaComAno(retorno, hoje)}`
   if (tipo === 'sucessao' && referencia) return `Sucessor de ${nomeDe(referencia)}`
   if (tipo === 'profundidade') return `Mais um ${nome}`
   return `Um ${nome} melhor`
@@ -90,7 +92,7 @@ export function Melhores({ dados, alcance, aoAbrir, aoComparar }: Propriedades) 
         // Sem mínimo, a sugestão ainda exige encaixe conhecido: a busca aberta por ela também.
         const encaixeMin = `&encaixeMin=${minimo ?? 0}`
         const contra = referencia ? `&contra=${referencia.id}` : ''
-        const nome = titulo(necessidade)
+        const nome = titulo(necessidade, ctx.hoje)
         return (
           <section className="necessidade" key={`${necessidade.tipo}:${posicao}:${referencia?.id}`} aria-label={nome}>
             <div className="necessidade-topo">

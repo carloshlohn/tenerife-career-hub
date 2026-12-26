@@ -1,6 +1,6 @@
 // O que uma importação vai mudar, para ler em segundos: quem chega, quem sai, o que muda, os jogos e os avisos.
 import type { ReactNode } from 'react'
-import { ATRIBUTOS, type Posicao } from '../../contrato/arquivoSave'
+import { ATRIBUTOS, type AreaDoSave, type Posicao } from '../../contrato/arquivoSave'
 import type { Moeda, Partida, Transferencia } from '../../dados/modelos'
 import { nomeDaTemporadaEm } from '../../dominio/calendario'
 import { POSICAO } from '../../dominio/formacoes'
@@ -97,12 +97,14 @@ const Jogo = ({ p, nota }: { p: Partida; nota?: string }) => (
 interface PropriedadesProposta {
   proposta: Transferencia
   ligacao?: Ligacao
+  moeda: Moeda
   marcada: boolean
   aoMarcar: (marcada: boolean) => void
 }
 
-function Proposta({ proposta: p, ligacao, marcada, aoMarcar }: PropriedadesProposta) {
+function Proposta({ proposta: p, ligacao, moeda, marcada, aoMarcar }: PropriedadesProposta) {
   const negocio = `${NEGOCIOS[p.tipo]}${p.clube ? ` (${p.sentido === 'entrada' ? 'de' : 'para'} ${p.clube})` : ''}`
+  const comValor = p.tipo === 'compra' || p.tipo === 'venda'
   return (
     <>
       <label>
@@ -111,6 +113,11 @@ function Proposta({ proposta: p, ligacao, marcada, aoMarcar }: PropriedadesPropo
           {ligacao ? `Completar o seu registro de ${ligacao.nome}: ${negocio}` : `Registrar ${negocio}`}
         </span>
       </label>
+      {comValor && (
+        <small>
+          {p.valor === null ? 'Valor não informado pelo save' : `${formatarDinheiro(p.valor, moeda)}, em ${dataCurta(p.data)}`}
+        </small>
+      )}
       {ligacao && !ligacao.certa && (
         <small>
           Pode ser outro jogador. Marque só se for o mesmo negócio; se não for, registre este em Mercado, Negociações.
@@ -163,6 +170,23 @@ function avisosDe(previa: Dados, historico: boolean, nomeDe: (id: number) => str
   return [...avisos, ...arquivo.dados.avisos]
 }
 
+/** O que as áreas novas do save trazem. `quais` limita às que faltavam. */
+function descreverAreas({ arquivo: { dados }, acrescenta, repetida, saveAntigo }: Dados): string[] {
+  const quantos: Record<AreaDoSave, string | false> = {
+    proximosJogos: !!dados.proximosJogos?.length && plural(dados.proximosJogos.length, 'próximo jogo', 'próximos jogos'),
+    lesoes: !!dados.lesoes?.length && plural(dados.lesoes.length, 'lesão', 'lesões'),
+    propostas: (() => {
+      const n = dados.propostas?.filter((p) => p.tipo === 'venda' && p.estado === null).length ?? 0
+      return n > 0 && plural(n, 'proposta recebida', 'propostas recebidas')
+    })(),
+    // As compras e vendas aparecem uma a uma, mais abaixo.
+    negocios: false,
+    contas: !!dados.contas && (dados.contas.totais === null || dados.contas.totais.length > 0) && 'as contas do clube',
+  }
+  const quais = repetida || saveAntigo ? acrescenta : (Object.keys(quantos) as AreaDoSave[])
+  return quais.flatMap((a) => quantos[a] || [])
+}
+
 interface Propriedades {
   previa: Dados
   escolhas: Escolhas
@@ -195,6 +219,7 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
   const marcacao = (p: Transferencia) => (
     <Proposta
       proposta={p}
+      moeda={moeda}
       ligacao={ligacoes[p.id]}
       marcada={escolhas.transferenciasAceitas.includes(p.id)}
       aoMarcar={(marcada) => {
@@ -218,7 +243,8 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
     )
   }
 
-  const movidos = new Set([...previa.chegadas, ...previa.saidas].map((m) => m.jogadorChave))
+  // Na primeira, o elenco inteiro chega e não é listado.
+  const movidos = new Set([...(primeira ? [] : previa.chegadas), ...previa.saidas].map((m) => m.jogadorChave))
   // Quem já estava fora ou continua no elenco, como um emprestado que foi vendido ou comprado.
   const semMovimento = [...propostas.filter((p) => !movidos.has(p.jogadorChave!)), ...previa.propostasDaVolta]
   const avisos = avisosDe(previa, historico, nomeDe)
@@ -235,12 +261,15 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
     ...contar(novas.length, 'jogo novo', 'jogos novos'),
     ...contar(avisos.length, 'aviso', 'avisos'),
   ].join(', ')
+  const areas = descreverAreas(previa)
+  const { negociosCompletos } = previa
   const nada =
     !primeira &&
     !saveAntigo &&
     !previa.completaVerbas &&
     previa.nomes.total === 0 &&
-    [avisos, propostas, mudam, previa.chegadas, previa.saidas, novas, partidas.unidas, partidas.completadas, refeitas]
+    (!previa.repetida || areas.length === 0) &&
+    [avisos, negociosCompletos, propostas, mudam, previa.chegadas, previa.saidas, novas, partidas.unidas, partidas.completadas, refeitas]
       .every((lista) => lista.length === 0)
 
   return (
@@ -289,6 +318,9 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
       )}
 
       {previa.completaVerbas && <p>Vai completar as verbas deste save, que faltavam na importação anterior.</p>}
+      {areas.length > 0 && (
+        <p>{previa.repetida || saveAntigo ? 'Vai acrescentar a este save' : 'O save também traz'}: {areas.join(', ')}.</p>
+      )}
       {!historico && previa.nomes.total > 0 && (
         <p>
           Vai atualizar {plural(previa.nomes.total, 'nome de jogador', 'nomes de jogadores')}
@@ -308,9 +340,24 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
         </Secao>
       )}
 
-      {!primeira && !historico && (
+      {negociosCompletos.length > 0 && (
+        <Secao titulo={`Negócios completados (${negociosCompletos.length})`}>
+          <Lista
+            itens={negociosCompletos.map(({ depois: t }) => (
+              <li key={t.id}>
+                {t.nome}
+                <small>
+                  {t.valor === null ? '' : `${formatarDinheiro(t.valor, moeda)}, `}em {dataCurta(t.data)}
+                  {t.clube && `, ${t.sentido === 'saida' ? 'para' : 'de'} ${t.clube}`}
+                </small>
+              </li>
+            ))}
+          />
+        </Secao>
+      )}
+      {!historico && (!primeira || propostas.length > 0) && (
         <>
-          {previa.chegadas.length > 0 && (
+          {!primeira && previa.chegadas.length > 0 && (
             <Secao titulo={`Chegam (${previa.chegadas.length})`}>
               <Lista itens={previa.chegadas.map(movimento)} />
             </Secao>
@@ -334,7 +381,7 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
           )}
           {propostas.length + previa.propostasDaVolta.length > 0 && (
             <p className="importar-nota">
-              Desmarque a transferência que não aconteceu assim. {!saveAntigo && ` O valor fica “${NAO_INFORMADO}”.`}
+              Desmarque a transferência que não aconteceu assim.
             </p>
           )}
           {mudam.length > 0 && (

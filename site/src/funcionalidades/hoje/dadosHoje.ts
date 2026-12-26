@@ -1,14 +1,20 @@
 // O que a página Hoje mostra, calculado dos registros guardados.
-import type { Moeda, Partida } from '../../dados/modelos'
+import type { Moeda } from '../../dados/modelos'
 import { repos } from '../../dados/repositorios'
 import { lerFontesDaVerba } from '../../dados/transferencias'
-import { inicioDaTemporada, nomeDaTemporadaEm } from '../../dominio/calendario'
-import { observar, type Observacao } from '../../dominio/diretor'
+import { chaveDaJanela, inicioDaTemporada, janelaDe, nomeDaTemporadaEm } from '../../dominio/calendario'
+import { diaComAno, diaEMes } from '../../dominio/datas'
+import type { Observacao } from '../../dominio/diretor'
+import { ausenciasLongas, lesionadosEm, observarDisponiveis, titularesDisponiveis, ultimoConhecido } from '../../dominio/disponiveis'
 import { lugares } from '../../dominio/escalacao'
 import { maioresMudancas, serieEvolucao } from '../../dominio/estatisticas'
 import { explicarVerba, verbaDaTemporada } from '../../dominio/financas'
 import { FORMACOES } from '../../dominio/formacoes'
-import { depoisDaTabela, jaJogada, jogosEncerrados, jogosSemPlacar, porData, resultadoDe, ultimaTabela, type Jogado } from '../../dominio/mar'
+import { depoisDaTabela, jogosEncerrados, jogosSemPlacar, resultadoDe, ultimaTabela, type Jogado } from '../../dominio/mar'
+import { lerPropostas } from '../../dominio/propostas'
+import { proximosJogos, type Marcado } from '../../dominio/proximos'
+import { formatarDinheiro } from '../../ui/dinheiro'
+import { elencoDeAgora } from '../mercado/dadosMercado'
 import { carregarElenco, dadosDe, nomeCurto, nomeDe, taticaVazia } from '../elenco/dadosElenco'
 import { lugarDa } from '../elenco/Observacoes'
 
@@ -37,7 +43,10 @@ export interface DadosDeHoje {
   hoje: string
   moeda: Moeda
   ultimo: Jogado | null
-  proximo: Partida | null
+  proximo: Marcado | null
+  /** Os próximos da liga, para a linha do mar. */
+  proximosDaLiga: Marcado[]
+  desfalques: { chave: string; nome: string; volta: string }[]
   /** Só os da liga, em ordem. */
   liga: Jogado[]
   /** Jogos da liga que a tabela conta e não têm placar aqui. */
@@ -95,9 +104,11 @@ export async function carregarHoje(): Promise<DadosDeHoje> {
   const registros = dados.jogadores.filter((j) => j.noElenco)
   const elenco = registros.map(dadosDe)
   const tatica = dados.taticas.find((t) => t.ativa) ?? taticaVazia()
+  const vagas = FORMACOES[tatica.formacao]
+  const lesionados = lesionadosEm(dados.importacoes, hoje)
   const curtos = new Map(elenco.map((j) => [j.id, nomeCurto(j)]))
-  const ocupados = lugares(tatica.formacao, tatica.titulares, elenco, pesos)
-  const pendencias = (elenco.length > 0 ? observar(elenco, tatica, hoje, FORMACOES[tatica.formacao], pesos) : [])
+  const ocupados = lugares(tatica.formacao, titularesDisponiveis(vagas, tatica.titulares, elenco, lesionados, pesos), elenco, pesos)
+  const observacoes = (elenco.length > 0 ? observarDisponiveis(elenco, tatica, hoje, vagas, pesos, lesionados) : [])
     .sort((a, b) => URGENCIA[a.tipo] - URGENCIA[b.tipo])
     .map((o): Pendencia => {
       const lugar = lugarDa(o, ocupados)
@@ -108,6 +119,29 @@ export async function carregarHoje(): Promise<DadosDeHoje> {
         href: lugar ? `#/elenco?posicao=${lugar.vaga.chave}` : jogador ? `#/elenco/${jogador.id}` : '#/elenco',
       }
     })
+
+  const cobrir = ausenciasLongas(elenco, tatica.titulares, vagas, lesionados, hoje, pesos).map(({ jogador, lesao }): Pendencia => ({
+    titulo: `Cobrir ${curtos.get(jogador.id)!}`,
+    texto: `Lesionado até ${diaComAno(lesao.retorno, hoje)}. Veja quem dá para trazer.`,
+    href: '#/mercado',
+  }))
+  // De janelas passadas, a proposta não vale mais; as desta podem valer.
+  const propostas = lerPropostas(ultimoConhecido(dados.importacoes, 'propostas') ?? [], {
+    elenco: elencoDeAgora(dados.jogadores, fontes), titulares: tatica.titulares, vagas, pesos, hoje, lesionados, moeda,
+  }).filter(({ proposta: { data } }) => chaveDaJanela(data, janelaDe(data)) === chaveDaJanela(hoje, janelaDe(hoje)))
+  const nomeDaLeitura = { acima: ', acima do estimado', dentro: ', dentro do estimado', abaixo: ', abaixo do estimado' }
+  const [ultima] = propostas
+  const recebidas: Pendencia[] = ultima ? [{
+    titulo: propostas.length === 1 ? '1 proposta recebida' : `${propostas.length} propostas recebidas`,
+    texto:
+      `${propostas.length === 1 ? '' : 'A mais nova: '}${ultima.proposta.clube ?? 'um clube'} por ${nomeDe(ultima.jogador)}, ` +
+      `${formatarDinheiro(ultima.proposta.valor, moeda)}${ultima.leitura ? nomeDaLeitura[ultima.leitura] : ''}, em ${diaEMes(ultima.proposta.data)}.`,
+    href: '#/mercado/negociacoes',
+  }] : []
+  const pendencias = [...cobrir, ...recebidas, ...observacoes]
+
+  const marcados = temporada ? proximosJogos(dados.importacoes, partidas, temporada, hoje)
+    : proximosJogos([], partidas, { id: temporadaId, inicio: hoje }, hoje)
 
   const nomes = new Map(dados.jogadores.map((j) => [j.id, nomeDe(dadosDe(j))]))
   const mudancas = maioresMudancas(fotos, temporadaId)
@@ -133,7 +167,13 @@ export async function carregarHoje(): Promise<DadosDeHoje> {
     hoje,
     moeda,
     ultimo: encerrados.at(-1) ?? null,
-    proximo: partidas.filter((p) => p.temporadaId === temporadaId && !jaJogada(p)).sort(porData)[0] ?? null,
+    // Um jogo marcado à mão que ficou para trás sem placar não esconde o que vem.
+    proximo: marcados.find((j) => j.data !== null && j.data >= hoje) ?? marcados[0] ?? null,
+    proximosDaLiga: marcados.filter((j) => j.tipo === 'liga' && j.data !== null && j.data >= hoje),
+    desfalques: registros.flatMap((r) => {
+      const lesao = lesionados.get(r.jogadorId)
+      return lesao ? [{ chave: r.id, nome: nomeDe(dadosDe(r)), volta: diaComAno(lesao.retorno, hoje) }] : []
+    }),
     liga,
     semPlacar: jogosSemPlacar(liga, tabela),
     posicao: linha?.posicao ?? temporada?.posicaoDigitada ?? null,

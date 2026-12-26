@@ -1,5 +1,5 @@
 // Único lugar dos tipos guardados no navegador. Dado ausente é null, nunca zero.
-import type { Atributo, AtuacaoSave, DadosSave, JogadorSave, LinhaTabela } from '../contrato/arquivoSave'
+import type { AreaDoSave, Atributo, AtuacaoSave, DadosSave, JogadorSave, LinhaTabela } from '../contrato/arquivoSave'
 
 export type Natureza = 'real' | 'jogo' | 'ficcao'
 export type Entrada = 'manual' | 'importada' | 'gerada'
@@ -74,7 +74,8 @@ export interface Base extends Registro {
   nomesAntigos?: Record<string, string[]>
 }
 
-export interface Importacao extends Registro {
+/** As áreas novas do save (`AREAS_DO_SAVE`) são opcionais: faltam no que foi importado de um leitor antigo. */
+export interface Importacao extends Registro, Pick<DadosSave, AreaDoSave> {
   dataCarreira: string
   geradoEm: string
   sha256: string

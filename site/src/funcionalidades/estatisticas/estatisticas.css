@@ -30,6 +30,10 @@
 .estatisticas-corpo .tabela-moldura { max-width: none !important; }
 .estatisticas-corpo .tabela .ausente { font-size: var(--t-pequeno); }
 
+/* A marca vai embaixo do número: a coluna não alarga, e os números continuam alinhados. */
+.estatisticas-corpo :is(.tabela td, .quadro th:not(:first-child), .quadro td:not(.com-barra)) > .parcial { display: block; line-height: 1; }
+.estatisticas-topo .parcial { color: var(--sobre-azul-2); font: 400 var(--t-pequeno) var(--fonte-dados); }
+
 .estatisticas-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e8) var(--e12); align-items: start; }
 .estatisticas-duas + .estatisticas-duas { margin-top: var(--e12); }
 .estatisticas-duas > .assunto { margin-top: 0; }

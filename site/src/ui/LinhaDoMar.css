@@ -10,6 +10,8 @@
 .mar-traco { stroke: var(--sobre-azul); stroke-width: 2px; }
 .mar-traco-baixo { stroke: var(--destaque); }
 
+.mar-mes { fill: var(--secundario); font: 400 0.8125rem var(--fonte-dados); text-anchor: middle; }
+
 /* Disputado, mas sem placar: nem crista, nem vale, nem traço. */
 .mar-sem-placar { fill: var(--espuma); stroke: var(--destaque); stroke-width: 2px; }
 .mar-legenda {

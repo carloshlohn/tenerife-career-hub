@@ -15,6 +15,7 @@ test('a camisa mostra o número e, sem ele, o overall', () => {
   const ocupados = lugares('4-4-2', { gol: elenco[0]!.id, 'zag-e': elenco[1]!.id }, elenco, undefined)
   const { container } = render(
     <CampoTatico
+      rotuloPreencher="Preencher vagas" lesionados={new Map()} hoje="2026-07-01"
       formacao="4-4-2" ocupados={ocupados} elenco={elenco} numeros={new Map([[elenco[0]!.id, 13]])}
       selecionada={null} aoEscolher={() => {}} aoTrocarFormacao={() => {}}
     />,

@@ -1,12 +1,15 @@
 // A tela principal de Elenco: campo e lista lado a lado; abaixo, observações, mudanças e comparação.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Formacao, Titulares } from '../../dados/modelos'
-import { atuaNaPosicao, observar } from '../../dominio/diretor'
+import { atuaNaPosicao } from '../../dominio/diretor'
+import { disponiveis, observarDisponiveis, titularesDisponiveis, type Lesionados } from '../../dominio/disponiveis'
 import { encaixe, idade, rotuloPotencial } from '../../dominio/encaixe'
 import { escalar, lugares, nomeDaVaga, preencherVagas, titularesNa } from '../../dominio/escalacao'
 import { maioresMudancas } from '../../dominio/estatisticas'
 import { FORMACOES, POSICAO } from '../../dominio/formacoes'
-import { funcaoDe } from '../../dominio/perfis'
+import { funcaoDe, PERFIS } from '../../dominio/perfis'
+import { diaComAno } from '../../dominio/datas'
+import { BotaoImportar } from '../../estrutura/importacao'
 import { Assunto, Vazio } from '../../estrutura/Pagina'
 import { Botao, BotaoLink } from '../../ui/Botao'
 import { Tabela } from '../../ui/Tabela'
@@ -23,6 +26,7 @@ const abrirPosicao = (chave: string | null) => {
   window.location.hash = chave === null ? '#/elenco' : `#/elenco?posicao=${chave}`
 }
 const VAZIO: Linha[] = []
+const SEM_LESAO: Lesionados = new Map()
 const ABAIXO_DA_CONFIANCA = 80
 
 interface Propriedades {
@@ -42,6 +46,8 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
 
   const doElenco = useMemo(() => dados?.jogadores.filter((j) => j.noElenco) ?? [], [dados])
   const elenco = useMemo(() => doElenco.map(dadosDe), [doElenco])
+  const lesionados = dados?.lesionados ?? SEM_LESAO
+  const podem = useMemo(() => disponiveis(elenco, lesionados), [elenco, lesionados])
   const tatica = useMemo(() => dados?.taticas.find((t) => t.ativa) ?? taticaVazia(), [dados])
   const pesos = dados?.pesos
   const ocupados = useMemo(() => lugares(tatica.formacao, tatica.titulares, elenco, pesos), [tatica, elenco, pesos])
@@ -58,6 +64,7 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
         idade: idade(j, dados.hoje), potencial: j.potencial, cresce: rotuloPotencial(j, dados.hoje) === 'margem',
         salario: j.salario, contrato: j.contratoAte,
         encaixe: null, diferenca: null, poucosDados: false, titular: false,
+        retorno: dados.lesionados.get(registro.jogadorId)?.retorno ?? null, hoje: dados.hoje,
       }
     })
   }, [dados, doElenco])
@@ -123,12 +130,18 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
   }
 
   const observacoes = useMemo(
-    () => (dados && elenco.length > 0 ? observar(elenco, tatica, dados.hoje, FORMACOES[tatica.formacao], dados.pesos) : []),
+    () => (dados && elenco.length > 0 ? observarDisponiveis(elenco, tatica, dados.hoje, FORMACOES[tatica.formacao], dados.pesos, dados.lesionados) : []),
     [dados, elenco, tatica],
   )
-  const urgente = maisUrgente(observacoes, ocupados)
+  // As observações falam do time de hoje, com o substituto no lugar do lesionado.
+  const deHoje = useMemo(
+    () => lugares(tatica.formacao, titularesDisponiveis(FORMACOES[tatica.formacao], tatica.titulares, elenco, lesionados, pesos ?? PERFIS), elenco, pesos),
+    [tatica, elenco, lesionados, pesos],
+  )
+  const urgente = maisUrgente(observacoes, deHoje)
   const temVaga = ocupados.some((l) => l.titular === null)
-  const outraFormacao = (formacao: Formacao) => titularesNa(formacao, tatica, dados?.taticas ?? [], elenco, pesos)
+  const temLesionado = ocupados.some((l) => l.titular !== null && lesionados.has(l.titular.id))
+  const outraFormacao = (formacao: Formacao) => titularesNa(formacao, tatica, dados?.taticas ?? [], podem, pesos)
   const semElenco = dados !== undefined && elenco.length === 0
   const chaveDe = (id: number | undefined) => doElenco.find((j) => j.jogadorId === id)?.id
 
@@ -146,11 +159,14 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
           atencao={aberta ? undefined : urgente?.lugar.titular?.id}
           aoEscolher={(chave) => abrirPosicao(chave === chaveAberta ? null : chave)}
           aoTrocarFormacao={(f) => void gravar(f, outraFormacao(f))}
+          lesionados={lesionados}
+          hoje={dados?.hoje ?? ''}
+          rotuloPreencher={temLesionado ? 'Escalar quem está disponível' : 'Preencher vagas'}
           aoPreencher={
-            temVaga && elenco.length > 0
+            (temVaga || temLesionado) && elenco.length > 0
               ? () => void gravar(
                   tatica.formacao,
-                  preencherVagas(FORMACOES[tatica.formacao], semSaidos(tatica.titulares, elenco), elenco, pesos),
+                  preencherVagas(FORMACOES[tatica.formacao], semSaidos(tatica.titulares, podem), podem, pesos),
                   () => tituloDoCampo.current?.focus({ preventScroll: true }),
                 )
               : undefined
@@ -171,6 +187,7 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
                     {' '}encaixe {aberta.nota === null ? 'não informado' : umaCasa(aberta.nota)},
                     {' '}contrato {aberta.titular.contratoAte === null ? 'não informado' : `até ${aberta.titular.contratoAte}`}.
                     {aberta.foraDePosicao && ' Está fora de posição.'}
+                    {lesionados.has(aberta.titular.id) && ` Está lesionado até ${diaComAno(lesionados.get(aberta.titular.id)!.retorno, dados!.hoje)}.`}
                   </>
                 ) : 'Sem titular. Escolha alguém da lista.'}
               </p>
@@ -197,7 +214,7 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
               )}
               <div className="lista-topo">
                 {dados && !semElenco && <BotaoLink href="#/estatisticas">Ver estatísticas</BotaoLink>}
-                <Botao className="ao-fim" onClick={registrar}>Registrar jogador</Botao>
+                {!semElenco && <Botao tipo="discreto" className="ao-fim" onClick={registrar}>Registrar jogador</Botao>}
               </div>
             </>
           )}
@@ -216,9 +233,8 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
                   Ninguém no elenco atua nesta posição.
                 </Vazio>
               ) : (
-                <Vazio acao={<BotaoLink href="#/hoje">Ver como importar o save</BotaoLink>}>
-                  Nenhum jogador no elenco. Importe o save ou registre o primeiro à mão: nome, posição, idade e overall
-                  bastam para começar.
+                <Vazio acao={<BotaoImportar />}>
+                  Nenhum jogador no elenco. Eles entram com o próximo save que você importar.
                 </Vazio>
               )
             }
@@ -231,7 +247,7 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
       {dados && !semElenco && (
         <div className="elenco-abaixo">
           <Assunto titulo="Observações do diretor">
-            <Observacoes observacoes={observacoes} ocupados={ocupados} chaveDe={chaveDe} aoVerPosicao={verPosicao} />
+            <Observacoes observacoes={observacoes} ocupados={deHoje} chaveDe={chaveDe} aoVerPosicao={verPosicao} />
           </Assunto>
           <Assunto titulo="Altas e quedas">
             <Mudancas mudancas={mudancas} nomes={new Map(base.map((l) => [l.chave, l.nome]))} />

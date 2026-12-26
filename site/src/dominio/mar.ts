@@ -1,5 +1,6 @@
 // A linha do mar: os jogos da liga em ordem e a forma da borda que eles desenham.
 import type { Classificacao, Partida } from '../dados/modelos'
+import { mesCurto } from './datas'
 
 /** ID do Tenerife no arquivo de importação. */
 const TENERIFE = 260
@@ -109,6 +110,24 @@ function alturaDe(jogo: Jogado): number {
 
 /** Rodadas por disputar. */
 export const rodadasQueFaltam = (jogos: number, semPlacar: number) => Math.max(0, RODADAS - jogos - semPlacar)
+
+/** Menos que isto e um nome de mês encosta no outro. */
+const ENTRE_MESES = 34
+
+/** O nome do mês sob o primeiro jogo marcado de cada um. `datas`: as dos próximos jogos da liga, em ordem. */
+export function mesesQueFaltam({ faltam, largura }: Mar, datas: string[]): { x: number; mes: string }[] {
+  const meses: { x: number; mes: string }[] = []
+  let anterior = ''
+  for (const [i, data] of datas.entries()) {
+    const x = faltam[i]?.x
+    if (x === undefined) break
+    const mes = mesCurto(data)
+    if (mes === anterior) continue
+    anterior = mes
+    if (x < largura - 12 && x - (meses.at(-1)?.x ?? -ENTRE_MESES) >= ENTRE_MESES) meses.push({ x: Math.max(14, x), mes })
+  }
+  return meses
+}
 
 export function desenharMar(jogos: Jogado[], larguraDaJanela: number, quantosSemPlacar = 0): Mar {
   const disputados = jogos.length + quantosSemPlacar

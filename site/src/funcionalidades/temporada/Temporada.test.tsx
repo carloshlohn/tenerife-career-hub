@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import { App } from '../../App'
+import { abrirRegistro as registrarAMao } from '../../estrutura/registrar.test-util'
 import { registrosComProblema } from '../../dados/backup'
 import { db } from '../../dados/banco'
 import { chaveJogador, novoRegistro, type Classificacao, type Partida } from '../../dados/modelos'
@@ -40,7 +41,7 @@ async function comElenco() {
 }
 async function abrirRegistro() {
   render(<App />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Registrar jogo' }))
+  await registrarAMao('Jogo')
   return within(screen.getByRole('dialog', { name: 'Registrar jogo' }))
 }
 
@@ -74,7 +75,7 @@ test('completar depois marca o jogo; ao registrar de novo, ele abre com o foco n
   await userEvent.click(await painel.findByRole('button', { name: 'Concluir' }))
   expect(await screen.findByText('Falta o placar')).toBeInTheDocument()
 
-  await userEvent.click(screen.getByRole('button', { name: 'Registrar jogo' }))
+  await registrarAMao('Jogo')
   await waitFor(() => expect(screen.getByLabelText(/Gols: Tenerife/)).toHaveFocus())
   await userEvent.keyboard('0{Tab}0{Enter}')
   await screen.findByText('Tenerife 0 x 0 Serrania')
@@ -162,7 +163,7 @@ test('apagar um jogo digitado pede confirmação e volta à temporada', async ()
   await userEvent.click(await screen.findByRole('button', { name: 'Apagar jogo' }))
   expect(await repos.partidas.listar()).toHaveLength(1)
   await userEvent.click(screen.getByRole('button', { name: 'Apagar este jogo' }))
-  expect(await screen.findByText('Nenhum jogo registrado')).toBeInTheDocument()
+  expect(await screen.findByText('Nenhum jogo ainda')).toBeInTheDocument()
   expect(await repos.partidas.listar({ arquivados: true })).toEqual([])
 })
 

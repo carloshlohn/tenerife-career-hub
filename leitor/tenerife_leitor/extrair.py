@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .estatisticas import MAXIMO_AVISOS, ler_estatisticas, ler_financas
+from .clube import ler_contas, ler_lesoes, ler_negocios
+from .estatisticas import MAXIMO_AVISOS, ler_estatisticas, ler_financas, ler_proximos_jogos
 from .vendor import fc27_save
 from .vendor.fc27_db import find_table, parse_dbs
 from .vendor.game_data import VERIFIED_TEAM_OVERRIDES
@@ -215,6 +217,12 @@ def _estatisticas(save: dict[str, Any]) -> dict[str, Any]:
             "avisos": list(lidas.avisos)}
 
 
+def _avisar(avisos: list[str], aviso: str) -> None:
+    if len(avisos) >= MAXIMO_AVISOS:        # abre lugar sem tirar o aviso anterior, que também é de uma área
+        del avisos[MAXIMO_AVISOS - 2]
+    avisos.append(aviso)
+
+
 def _financas(save: dict[str, Any], avisos: list[str]) -> dict[str, int | None]:
     """Verbas do clube. Se o bloco não for reconhecido, saem nulas e a leitura continua."""
     try:
@@ -222,10 +230,40 @@ def _financas(save: dict[str, Any], avisos: list[str]) -> dict[str, int | None]:
     except Exception as erro:
         print(f"Aviso: não reconheci o orçamento deste save; o arquivo sai sem as verbas ({erro}).",
               file=sys.stderr)
-        del avisos[MAXIMO_AVISOS - 1:]          # este aviso precisa caber no teto do contrato
-        avisos.append("Não reconheci o orçamento deste save: ele veio sem as verbas.")
+        _avisar(avisos, "Não reconheci o orçamento deste save: ele veio sem as verbas.")
         return {"verba": None, "verbaInicial": None, "verbaSalarial": None}
     return {"verba": lidas.verba, "verbaInicial": lidas.verba_inicial, "verbaSalarial": lidas.verba_salarial}
+
+
+def _clube(save: dict[str, Any], jogadores: list[dict[str, Any]], elenco: set[int],
+           avisos: list[str]) -> dict[str, Any]:
+    """Calendário, contas, lesões, negócios e propostas.
+
+    Null quer dizer que a área não foi reconhecida; lista vazia, que foi lida e não tem nada.
+    """
+    payload, nomes, hoje = save["payload"], save["teams"], save["calendar"]["date"]
+    falhas = []
+
+    def tentar(area: str, leitura: Callable[[], Any], vazio: Any = None) -> Any:
+        try:
+            return leitura()
+        except Exception as erro:  # uma área desconhecida não pode impedir a leitura das outras
+            print(f"Aviso: não reconheci {area} deste save ({erro}).", file=sys.stderr)
+            falhas.append(area)
+            return vazio
+
+    por_id = {jogador["id"]: jogador for jogador in jogadores}
+    negocios, propostas = tentar(
+        "as transferências", lambda: ler_negocios(payload, CLUBE_ID, por_id, nomes, hoje), (None, None))
+    dados = {
+        "proximosJogos": tentar("o calendário", lambda: ler_proximos_jogos(payload, CLUBE_ID, nomes, hoje)),
+        "contas": tentar("as contas do clube", lambda: ler_contas(payload)),
+        "lesoes": tentar("as lesões", lambda: ler_lesoes(payload, elenco, hoje)),
+        "negocios": negocios, "propostas": propostas,
+    }
+    if falhas:
+        _avisar(avisos, f"Não reconheci neste save: {', '.join(falhas)}.")
+    return dados
 
 
 def _montar(save: dict[str, Any]) -> dict[str, Any]:
@@ -252,6 +290,7 @@ def _montar(save: dict[str, Any]) -> dict[str, Any]:
         "inicioTemporada": ler_inicio_temporada(inicio, elenco) if inicio else [],
         **estatisticas,
         **_financas(save, estatisticas["avisos"]),
+        **_clube(save, jogadores, elenco, estatisticas["avisos"]),
     }
 
 

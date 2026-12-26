@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { diaEMes } from '../dominio/datas'
-import { ALTURA_DO_MAR, desenharMar, LINHA_DAGUA, NOME_DO_RESULTADO, resultadoDe, RODADAS, rodadasQueFaltam, type Jogado } from '../dominio/mar'
+import type { Marcado } from '../dominio/proximos'
+import { ALTURA_DO_MAR, desenharMar, LINHA_DAGUA, mesesQueFaltam, NOME_DO_RESULTADO, resultadoDe, RODADAS, rodadasQueFaltam, type Jogado } from '../dominio/mar'
 import './LinhaDoMar.css'
 
 interface Propriedades {
@@ -8,21 +9,26 @@ interface Propriedades {
   jogos: Jogado[]
   /** Quantos jogos da liga já foram disputados sem que se saiba o placar (ver `jogosSemPlacar`). */
   semPlacar?: number
+  /** Os próximos da liga, em ordem: dão a data e o mando de cada rodada que falta. */
+  proximos?: Marcado[]
   aoAbrir: (jogo: Jogado) => void
 }
 
-const onde = (jogo: Jogado) => `${jogo.mando === 'casa' ? 'em casa' : 'fora'}${jogo.data ? `, ${diaEMes(jogo.data)}` : ''}`
+const SEM_PROXIMOS: Marcado[] = []
+
+const onde = (jogo: Pick<Jogado, 'mando' | 'data'>) => `${jogo.mando === 'casa' ? 'em casa' : 'fora'}${jogo.data ? `, ${diaEMes(jogo.data)}` : ''}`
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
 const avisoSemPlacar = (n: number) => `${plural(n, 'jogo já disputado', 'jogos já disputados')} sem placar conhecido`
 
 /** O mesmo que o desenho mostra, em uma frase. */
-function resumo(jogos: Jogado[], semPlacar: number): string {
+function resumo(jogos: Jogado[], semPlacar: number, proximo: Marcado | undefined): string {
+  const seguinte = proximo ? ` Próximo: ${proximo.adversario}, ${onde(proximo)}.` : ''
   const total = Math.max(RODADAS, jogos.length)
   const restam = rodadasQueFaltam(jogos.length, semPlacar)
   const faltam = `${restam === 1 ? 'Falta' : 'Faltam'} ${plural(restam, 'rodada', 'rodadas')}.`
   if (jogos.length === 0) {
-    return semPlacar === 0 ? `Nenhum jogo da liga ainda. ${faltam}` : `${avisoSemPlacar(semPlacar)}. ${faltam}`
+    return semPlacar === 0 ? `Nenhum jogo da liga ainda. ${faltam}${seguinte}` : `${avisoSemPlacar(semPlacar)}. ${faltam}${seguinte}`
   }
   const quantos = (r: string) => jogos.filter((j) => resultadoDe(j) === r).length
   return (
@@ -34,7 +40,7 @@ function resumo(jogos: Jogado[], semPlacar: number): string {
     (semPlacar === 0
       ? ''
       : `${semPlacar === 1 ? 'Outro 1 já disputado' : `Outros ${semPlacar} já disputados`} sem placar conhecido, no começo da linha, sem ordem conhecida. ${faltam} `) +
-    'No desenho, casa é crista e fora é vale. Use as setas para ir de um jogo a outro.'
+    `No desenho, casa é crista e fora é vale. Use as setas para ir de um jogo a outro.${seguinte}`
   )
 }
 
@@ -42,13 +48,15 @@ function resumo(jogos: Jogado[], semPlacar: number): string {
  * A borda entre o azul do topo e a página: a temporada da liga, jogo a jogo. Fica logo abaixo de um bloco azul.
  * Um Tab entra na linha; as setas, Home e End andam pelos jogos; Enter abre.
  */
-export function LinhaDoMar({ jogos, semPlacar = 0, aoAbrir }: Propriedades) {
+export function LinhaDoMar({ jogos, semPlacar = 0, proximos = SEM_PROXIMOS, aoAbrir }: Propriedades) {
   const moldura = useRef<HTMLDivElement>(null)
   const rolagem = useRef<HTMLDivElement>(null)
   const [janela, setJanela] = useState(() => document.documentElement.clientWidth)
   const [ativo, setAtivo] = useState<number | null>(null)
   const [dica, setDica] = useState<{ indice: number; x: number } | null>(null)
   const mar = useMemo(() => desenharMar(jogos, janela, semPlacar), [jogos, janela, semPlacar])
+  const datados = proximos.filter((p) => p.data !== null)
+  const meses = mesesQueFaltam(mar, datados.map((p) => p.data!))
   const ultimo = jogos.length - 1
   const atual = Math.min(ativo ?? ultimo, ultimo)
 
@@ -94,7 +102,7 @@ export function LinhaDoMar({ jogos, semPlacar = 0, aoAbrir }: Propriedades) {
   const daDica = dica && jogos[dica.indice]
   return (
     <div className="mar" ref={moldura} role="group" aria-label="Linha do mar: a temporada na liga">
-      <p className="so-leitor">{resumo(jogos, semPlacar)}</p>
+      <p className="so-leitor">{resumo(jogos, semPlacar, proximos[0])}</p>
       <div className="mar-rolagem" ref={rolagem} onScroll={aoRolar}>
         <div className="mar-desenho" style={{ width: mar.largura, height: ALTURA_DO_MAR }}>
           <svg width={mar.largura} height={ALTURA_DO_MAR} aria-hidden="true">
@@ -102,13 +110,18 @@ export function LinhaDoMar({ jogos, semPlacar = 0, aoAbrir }: Propriedades) {
             {mar.semPlacar.map((x) => (
               <circle key={x} className="mar-sem-placar" cx={x} cy={LINHA_DAGUA} r={Math.min(5, mar.passo * 0.36)} />
             ))}
-            {mar.faltam.map(({ x, indice }) => (
-              <path
-                key={indice}
-                className={indice % 2 ? 'mar-traco mar-traco-baixo' : 'mar-traco'}
-                d={`M${x},${LINHA_DAGUA}v${indice % 2 ? 14 : -14}`}
-              />
-            ))}
+            {mar.faltam.map(({ x, indice }, i) => {
+              // Sem a data no save, casa e fora se alternam.
+              const fora = datados[i] ? datados[i].mando === 'fora' : indice % 2 === 1
+              return (
+                <path
+                  key={indice}
+                  className={fora ? 'mar-traco mar-traco-baixo' : 'mar-traco'}
+                  d={`M${x},${LINHA_DAGUA}v${fora ? 14 : -14}`}
+                />
+              )
+            })}
+            {meses.map(({ x, mes }) => <text key={mes} className="mar-mes" x={x} y={LINHA_DAGUA + 34}>{mes}</text>)}
           </svg>
           {jogos.length > 0 && (
             <ol onKeyDown={navegar}>

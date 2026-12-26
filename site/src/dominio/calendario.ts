@@ -17,6 +17,18 @@ export function nomeDaTemporadaEm(data: string): string {
 /** Janela mais recente aberta até a data: verão no primeiro semestre da temporada, inverno no segundo. */
 export const janelaDe = (data: string): Janela => (data.slice(5, 7) >= '07' ? 'verao' : 'inverno')
 
+/** Último dia da janela de transferências aberta na data; null com ela fechada. */
+export function fimDaJanela(data: string): string | null {
+  const [ano, mes] = [data.slice(0, 4), data.slice(5, 7)]
+  return mes === '07' || mes === '08' ? `${ano}-08-31` : mes === '01' ? `${ano}-01-31` : null
+}
+
+/** Quantos dias separam duas datas, em qualquer ordem. */
+export const diasEntre = (a: string, b: string): number => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000)
+
+/** Fora da liga, os mesmos times podem se cruzar de novo: só um jogo próximo é o mesmo que foi remarcado. */
+export const DIAS_DE_REMARCACAO = 21
+
 /** Identifica uma janela entre todas as temporadas. */
 export const chaveDaJanela = (data: string, janela: Janela) => `${inicioDaTemporada(data)}:${janela}`
 

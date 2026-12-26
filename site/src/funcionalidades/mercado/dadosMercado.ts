@@ -1,6 +1,6 @@
 // O que as telas do Mercado leem e gravam, sempre por `repos`.
 import { useMemo } from 'react'
-import type { JogadorSave } from '../../contrato/arquivoSave'
+import type { JogadorSave, Lesao } from '../../contrato/arquivoSave'
 import {
   chaveJogador, novoRegistro, type DadosJogador, type Importacao, type Jogador, type Moeda, type Observado, type PesosPorFuncao, type Tatica,
 } from '../../dados/modelos'
@@ -8,6 +8,7 @@ import { obterMoeda, obterPesos } from '../../dados/preferencias'
 import { emTransacao, repos } from '../../dados/repositorios'
 import { lerFontesDaVerba } from '../../dados/transferencias'
 import { useRepo } from '../../dados/useRepo'
+import { lesionadosEm, type Lesionados } from '../../dominio/disponiveis'
 import { estaLivre, nomeDe, procurarPorNome, type Contexto } from '../../dominio/busca'
 import { preencherVagas } from '../../dominio/escalacao'
 import { explicarVerba, verbaDaTemporada, type FontesDaVerba, type VerbaDaTemporada } from '../../dominio/financas'
@@ -46,12 +47,13 @@ interface Guardado {
   /** Null: o save não a trouxe. Ausente: o save foi importado antes de o site guardá-la. */
   verbaSalarial: number | null | undefined
   verba: VerbaDaTemporada | null
+  lesionados: Lesionados
 }
 
 const porCriacao = (a: { criadoEm: string }, b: { criadoEm: string }) => a.criadoEm.localeCompare(b.criadoEm)
 
 /** O elenco do save com o que foi registrado depois dele: quem chegou não é mais alvo, e quem saiu deixa a vaga. */
-function elencoDeAgora(jogadores: Jogador[], { transferencias, base }: FontesDaVerba): DadosJogador[] {
+export function elencoDeAgora(jogadores: Jogador[], { transferencias, base }: Pick<FontesDaVerba, 'transferencias' | 'base'>): DadosJogador[] {
   const guardados = new Map(jogadores.map((j) => [j.id, j]))
   const elenco = new Map(jogadores.filter((j) => j.noElenco).map((j) => [j.id, j]))
   const pendentes = transferencias
@@ -80,12 +82,14 @@ async function carregar(): Promise<Guardado> {
   const ultima = importacoes.sort(porCriacao).at(-1)
   const temporada = temporadaMostrada(temporadas)
   const verba = temporada && verbaDaTemporada(temporada, fontes)
+  const hoje = ultima?.dataCarreira ?? INICIO_DA_CARREIRA
   return {
     base: await lerBase(ultima),
+    lesionados: lesionadosEm(importacoes, hoje),
     jogadores, observados, pesos, moeda,
     elenco: elencoDeAgora(jogadores, fontes),
     tatica: taticas.find((t) => t.ativa) ?? null,
-    hoje: ultima?.dataCarreira ?? INICIO_DA_CARREIRA,
+    hoje,
     verba,
     verbaSalarial: ultima ? salarialDeAgora(ultima.verbaSalarial, verba) : null,
   }
@@ -139,19 +143,20 @@ export function useMercado(): { dados: DadosDoMercado | undefined; erro: Error |
   const assinatura = JSON.stringify(
     guardado && [
       guardado.elenco, guardado.tatica, guardado.hoje, guardado.pesos, guardado.verba?.restante ?? null,
+      [...guardado.lesionados],
     ],
   )
   const time = useMemo(() => {
     if (!assinatura) return null
-    const [elenco, tatica, hoje, pesos, verba] = JSON.parse(assinatura) as [
-      DadosJogador[], Tatica | null, string, PesosPorFuncao, number | null,
+    const [elenco, tatica, hoje, pesos, verba, lesoes] = JSON.parse(assinatura) as [
+      DadosJogador[], Tatica | null, string, PesosPorFuncao, number | null, [number, Lesao][],
     ]
     const vagas = FORMACOES[tatica?.formacao ?? '4-4-2']
     const timeEscolhido = tatica !== null && Object.values(tatica.titulares).some((id) => id !== null)
     return {
       elenco, vagas, timeEscolhido,
       titulares: timeEscolhido ? tatica.titulares : preencherVagas(vagas, {}, elenco, pesos),
-      ctx: { hoje, pesos, verba, elencoIds: new Set(elenco.map((j) => j.id)) },
+      ctx: { hoje, pesos, verba, lesionados: new Map(lesoes), elencoIds: new Set(elenco.map((j) => j.id)) },
     }
   }, [assinatura])
 

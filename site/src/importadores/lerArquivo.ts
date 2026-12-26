@@ -23,7 +23,13 @@ export const LIMITES = {
   avisos: 50,
   numeros: 60,
   jogosNaoLidos: 100,
+  proximosJogos: 200,
+  lesoes: 200,
+  propostas: 2_000,
+  negocios: 2_000,
 }
+/** Dentro de `contas`. */
+const LIMITE_DAS_CONTAS = 200
 export const MAXIMO_ATUACOES = 40
 
 const MENSAGENS = {
@@ -114,6 +120,25 @@ function lerCabecalho(bytes: Uint8Array): Cabecalho {
   return validar(esquemaCabecalho, cabecalho)
 }
 
+/** Só a primeira linha, sem descompactar o resto: diz de quando é um arquivo sem abri-lo inteiro. */
+export async function lerCabecalhoDe(arquivo: Blob): Promise<Cabecalho> {
+  const leitor = arquivo.stream().pipeThrough(new DecompressionStream('gzip')).getReader()
+  let lido = new Uint8Array(0)
+  for (;;) {
+    const { done, value } = await leitor.read()
+    if (done) throw new ErroImportacao('formato')
+    const quebra = value.indexOf(0x0a)
+    const novo = new Uint8Array(lido.length + (quebra < 0 ? value.length : quebra))
+    novo.set(lido)
+    novo.set(quebra < 0 ? value : value.subarray(0, quebra), lido.length)
+    lido = novo
+    if (quebra >= 0 || lido.length > 10_000) break
+  }
+  // O resto não interessa: cancelar pode falhar num fluxo pela metade, e não importa.
+  void leitor.cancel().catch(() => {})
+  return lerCabecalho(lido)
+}
+
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const resumo = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   return Array.from(resumo, (byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -127,6 +152,8 @@ function conferirLimite(lista: string, itens: unknown, limite: number): void {
 
 function conferirTamanhos(conteudo: unknown): void {
   for (const [lista, limite] of Object.entries(LIMITES)) conferirLimite(lista, campo(conteudo, lista), limite)
+  const contas = campo(conteudo, 'contas')
+  for (const lista of ['totais', 'movimentos']) conferirLimite(lista, campo(contas, lista), LIMITE_DAS_CONTAS)
   const partidas = campo(conteudo, 'partidas')
   if (!Array.isArray(partidas)) return
   for (const partida of partidas) conferirLimite('atuacoes', campo(partida, 'atuacoes'), MAXIMO_ATUACOES)

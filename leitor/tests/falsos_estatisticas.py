@@ -102,11 +102,11 @@ def _resultados(partidas):
     return {i: (tuple(c), tuple(f), 3 * (c[0] + f[0]) + c[1] + f[1]) for i, (c, f) in acumulado.items()}
 
 
-def financas(clube, atual=2_600_000, inicial=2_600_000, valor=10_000_000):
-    """Seção mnft com o bloco do clube do usuário, seguida da marca de mvmt."""
+def financas(clube, atual=2_600_000, inicial=2_600_000, valor=10_000_000, antes=bytes(40)):
+    """Seção mnft com o bloco do clube do usuário depois de `antes`, seguida da marca de mvmt."""
     bloco = (b"\x01\x01\x01" + struct.pack("<QQQ", valor, inicial, 4_000_000) + b"\x01" + bytes(8)
              + struct.pack("<Q", atual) + bytes(12) + struct.pack("<QI", valor, clube))
-    return _secao(b"mnft", bytes(40) + bloco + bytes(40)) + _secao(b"mvmt", bytes(8))
+    return _secao(b"mnft", antes + bloco + bytes(40)) + _secao(b"mvmt", bytes(8))
 
 
 def montar(partidas, jogadores, notas_exatas=None, clube=CLUBE, linhas_tthg=None):

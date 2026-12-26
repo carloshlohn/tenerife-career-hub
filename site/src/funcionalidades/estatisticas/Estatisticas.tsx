@@ -49,7 +49,6 @@ function Conteudo({ aba, dados, selecao, parametros }: {
   }
   const mudar = (mudanca: Record<string, string>) => { window.location.hash = endereco(aba, mudanca) }
   const comJogos = dados && selecao && selecao.jogos.length > 0 ? { dados, selecao } : null
-  const daTemporada = dados?.partidas.some((p) => p.temporadaId === selecao?.temporadaId && !p.rascunho) ?? false
 
   return (
     <>
@@ -85,19 +84,35 @@ function Conteudo({ aba, dados, selecao, parametros }: {
           <a href={endereco('time')} aria-current={aba === 'time' ? 'page' : undefined}>Time</a>
         </nav>
         {selecao?.soHaAmistosos && (
-          <p>Ainda não há jogo oficial nesta temporada: estes são os amistosos. Com o primeiro, só os oficiais contam aqui.</p>
+          <p>
+            {selecao.faltam.oficiais
+              ? 'Pode haver jogo oficial que o save não trouxe: estes são os amistosos. Importe um save novo para completar.'
+              : 'Ainda não há jogo oficial nesta temporada: estes são os amistosos. Com o primeiro, só os oficiais contam aqui.'}
+          </p>
         )}
         {comJogos && (aba === 'time' ? <DestaquesDoTime {...comJogos} /> : temAtuacoes(comJogos.selecao.jogos) && <DestaquesDoElenco {...comJogos} />)}
-        {comJogos?.selecao.parcial && <p>Parcial: faltam jogos ou estatísticas que o save não trouxe.</p>}
+        {selecao?.parcial && <p>Parcial: faltam jogos ou estatísticas que o save não trouxe.</p>}
+        {comJogos && !comJogos.selecao.parcial && comJogos.selecao.atuacoesParciais && (
+          <p>Parcial: em algum destes jogos, o save pode não ter trazido o que todos fizeram.</p>
+        )}
       </header>
       <div className="estatisticas-corpo">
-        {comJogos ? <Aba aba={aba} {...comJogos} /> : dados && (
-          <Vazio titulo={daTemporada ? `Nenhum jogo ${selecao!.filtro === 'amistosos' ? 'amistoso' : 'oficial'} nesta temporada` : 'Nenhum jogo nesta temporada'} acao={importar}>
-            Os números entram sozinhos ao importar um save novo, feito depois das partidas.
-          </Vazio>
-        )}
+        {comJogos ? <Aba aba={aba} {...comJogos} /> : selecao && <SemJogos selecao={selecao} />}
       </div>
     </>
+  )
+}
+
+function SemJogos({ selecao: { temJogos, filtro, parcial, faltam } }: { selecao: Selecao }) {
+  // Com jogos em outro filtro, o que falta é só os deste.
+  const quais = !temJogos ? '' : filtro === 'amistosos' ? ' amistoso' : ' oficial'
+  const podeFaltar = temJogos ? parcial : faltam.oficiais || faltam.amistosos
+  return (
+    <Vazio titulo={`Nenhum jogo${quais}${podeFaltar ? ' lido' : ''} nesta temporada`} acao={importar}>
+      {podeFaltar
+        ? 'Pode haver jogos que o save não trouxe. Importe um save novo para completar.'
+        : 'Os números entram sozinhos ao importar um save novo, feito depois das partidas.'}
+    </Vazio>
   )
 }
 

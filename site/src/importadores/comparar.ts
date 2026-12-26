@@ -1,5 +1,5 @@
 // Compara o save com o que está guardado, sem gravar nada. A gravação (aplicar.ts) refaz esta mesma conta.
-import type { JogadorSave } from '../contrato/arquivoSave'
+import { AREAS_DO_SAVE, type AreaDoSave, type JogadorSave, type NegocioDoSave } from '../contrato/arquivoSave'
 import {
   chaveJogador,
   novoRegistro,
@@ -121,6 +121,10 @@ export interface Previa {
   repetida: boolean
   /** Repetida, mas traz verbas que a importação guardada não tem. */
   completaVerbas: boolean
+  /** O que este save traz e a importação dele, já guardada, não tinha. */
+  acrescenta: AreaDoSave[]
+  /** Compras e vendas já registradas que recebem o valor, a data ou o clube que o save informa. */
+  negociosCompletos: { antes: Transferencia; depois: Transferencia }[]
   /** Quantos jogadores ganham ou mudam de nome, fora os corrigidos pelo usuário. */
   nomes: { total: number; elenco: number }
   mudancas: Mudanca[]
@@ -332,6 +336,46 @@ export function faltaOFim(
   return ultima.dataCarreira < `${Number(temporada.inicio.slice(0, 4)) + 1}-06-01`
 }
 
+/** A importação já guardada deste mesmo save, que uma nova leitura só completa. */
+export function importacaoDesteSave(atual: EstadoCarreira, { dados, cabecalho }: ArquivoLido, repetida: boolean): Importacao | null {
+  if (repetida) return atual.ultimaImportacao
+  const daData = atual.importacoes.filter((i) => i.dataCarreira === dados.dataCarreira).sort(porDataDaCarreira)
+  if (!atual.ultimaImportacao || dados.dataCarreira >= atual.ultimaImportacao.dataCarreira) return null
+  return daData.find((i) => i.sha256 === cabecalho.sha256) ??
+    daData.findLast((i) => VERBAS.every((v) => i[v] == null || i[v] === dados[v])) ?? null
+}
+
+const sentidoDe = (n: NegocioDoSave): Transferencia['sentido'] => (n.tipo === 'venda' ? 'saida' : 'entrada')
+const mesmoNegocio = (a: NegocioDoSave, b: NegocioDoSave) => a.id === b.id && a.tipo === b.tipo && a.clubeId === b.clubeId
+
+/** O registro de que o negócio do save fala: o último do jogador naquele sentido, da mesma temporada em diante. */
+function registroDo(n: NegocioDoSave, jogadorChave: string, registradas: Transferencia[]): Transferencia | undefined {
+  return registradas
+    .filter((t) =>
+      t.sentido === sentidoDe(n) && t.tipo !== 'emprestimo' &&
+      (t.jogadorChave ? t.jogadorChave === jogadorChave : t.jogadorId === n.id) &&
+      (n.data === null || t.data >= n.data || inicioDaTemporada(t.data) === inicioDaTemporada(n.data)))
+    .sort(porDataDeRegistro)
+    .at(-1)
+}
+
+/**
+ * Só o que falta: o que já está guardado, escrito à mão ou trazido por outro save, vence. A data entra quando a do
+ * registro é a do save que o descobriu, porque essa não é a do negócio.
+ */
+function completarRegistro(t: Transferencia, n: NegocioDoSave, datasDosSaves: ReadonlySet<string>): Transferencia {
+  if (t.tipo !== 'compra' && t.tipo !== 'venda') return t
+  const descoberta = t.entrada === 'importada' && datasDosSaves.has(t.data)
+  const data = descoberta && n.data !== null && n.data < t.data ? n.data : t.data
+  return {
+    ...t, valor: t.valor ?? n.valor, clube: t.clube ?? n.clube, data,
+    ...(data !== t.data && { janela: janelaDe(data) }),
+    salario: t.sentido === 'entrada' ? (t.salario ?? n.salarioNovo) : t.salario,
+    // O save mostra o negócio: a verba dele já o conta.
+    ...(t.entrada === 'manual' && t.valor === null && n.valor !== null && { naVerbaDoSave: true }),
+  }
+}
+
 const semFimAoChegarEm = (atual: EstadoCarreira, hoje: string) =>
   atual.temporadas
     .filter((t) => inicioDaTemporada(t.inicio) < inicioDaTemporada(hoje) && !t.fimNaoImportado && faltaOFim(t, atual))
@@ -496,16 +540,55 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     (p) => p.chaveSave !== null && !chavesDoSave.has(p.chaveSave) && p.data! >= primeiraData && p.data! <= hoje,
   ).length
 
-  const propostasDaVolta = saveAntigo ? propostasAoVoltar(atual, arquivo) : []
+  // Do mais novo ao mais antigo: vendido, recomprado e vendido de novo, o último negócio é o do último registro.
+  const negocios = [...(dados.negocios ?? [])].sort((a, b) => (b.data ?? '').localeCompare(a.data ?? ''))
+  const comNegocio = (p: Transferencia): Transferencia => {
+    const n = negocios.find((x) => x.id === p.jogadorId && sentidoDe(x) === p.sentido)
+    if (!n || p.tipo === 'emprestimo') return p
+    const tipo = n.valor === null ? p.tipo : n.tipo
+    return completarRegistro({ ...p, tipo }, n, new Set([hoje]))
+  }
+  const propostasDaVolta = saveAntigo ? propostasAoVoltar(atual, arquivo).map(comNegocio) : []
   // Ao voltar, o que veio depois do save é arquivado e não se completa.
   const depois = veioDepoisDe(atual.importacoes, hoje, cabecalho.sha256)
   const completaveis = saveAntigo ? atual.transferencias.filter((t) => !depois(t)) : atual.transferencias
+  // O leitor novo sabe mais nomes de competição e de clube: isso não faz dele outro save.
+  const porId = new Map(atual.partidas.map((p) => [p.id, p]))
+  const soNomes = (p: Partida) => {
+    const antes = porId.get(p.id)!
+    return igual({ ...p, competicao: antes.competicao, adversario: antes.adversario }, antes)
+  }
+  const mudaram = { ...partidas, completadas: partidas.completadas.filter((p) => !soNomes(p)) }
   const mesmoSave =
     ultima !== null && ultima.dataCarreira === hoje && ultima.estatisticasLidas === dados.estatisticasLidas &&
     igual(ultima.incompletos, dados.incompletos) && VERBAS.every((v) => ultima[v] == null || ultima[v] === dados[v]) &&
-    [mudancas, chegadas, saidas, ...Object.values(partidas)].every((lista) => lista.length === 0) &&
+    [mudancas, chegadas, saidas, ...Object.values(mudaram)].every((lista) => lista.length === 0) &&
     (!baseAnterior || mesmosJogadores(baseAnterior.jogadores, doSave))
   const repetida = ultima !== null && (ultima.sha256 === cabecalho.sha256 || mesmoSave)
+  const guardada = importacaoDesteSave(atual, arquivo, repetida)
+
+  const datasDosSaves = new Set(atual.importacoes.map((i) => i.dataCarreira))
+  const comDono = new Set<string>()
+  const registros = new Map(negocios.map((n) => {
+    const t = registroDo(n, dono(n.id), completaveis.filter((x) => !comDono.has(x.id)))
+    if (t) comDono.add(t.id)
+    return [n, t]
+  }))
+  const negociosCompletos = negocios.flatMap((n) => {
+    const antes = registros.get(n)
+    const completo = antes && completarRegistro(antes, n, datasDosSaves)
+    return completo && !igual(antes, completo) ? [{ antes, depois: completo }] : []
+  })
+  // O negócio que nenhuma mudança de elenco mostrou, como o de antes da primeira importação. Recusado, não volta.
+  for (const n of saveAntigo ? [] : negocios) {
+    const jogadorChave = dono(n.id)
+    const j = noSave.get(n.id)
+    const visto = (guardada ?? ultima)?.negocios?.some((x) => mesmoNegocio(x, n))
+    if (!j || visto || registros.get(n)) continue
+    if (propostas.some((p) => p.jogadorChave === jogadorChave && p.sentido === sentidoDe(n))) continue
+    propor(j, jogadorChave, nomeDoJogador(j, guardados.get(jogadorChave)?.nomeCorrigido), { sentido: sentidoDe(n), tipo: n.tipo, clube: n.clube })
+  }
+  const propostasCompletas = propostas.map(comNegocio)
   const renomeados = doSave.filter((j) => {
     const guardado = guardados.get(chaveDe(j))
     const antigo = guardado?.jogador ?? antigos.get(j.id)
@@ -519,12 +602,14 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     saveAntigo,
     repetida,
     completaVerbas: repetida && VERBAS.some((v) => ultima[v] == null && dados[v] !== null),
+    acrescenta: guardada ? AREAS_DO_SAVE.filter((a) => guardada[a] == null && dados[a] != null) : [],
+    negociosCompletos,
     nomes: { total: renomeados.length, elenco: renomeados.filter((j) => elencoIds.has(j.id)).length },
     mudancas,
     chegadas,
     saidas,
-    propostas,
-    ligacoes: ligar([...propostas, ...propostasDaVolta], completaveis, outrosNomes),
+    propostas: propostasCompletas,
+    ligacoes: ligar([...propostasCompletas, ...propostasDaVolta], completaveis, outrosNomes),
     propostasDaVolta,
     temporadasSemFim: saveAntigo ? [] : semFimAoChegarEm(atual, hoje),
     partidas,

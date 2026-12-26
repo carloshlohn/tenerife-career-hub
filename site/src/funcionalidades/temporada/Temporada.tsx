@@ -108,8 +108,8 @@ function Geral({ dados, ano, registrar }: { dados: DadosDaTemporada | undefined;
               : `Início em ${diaEMes(inicio)} de ${inicio.slice(0, 4)}`}
           </p>
           <div className="acoes">
-            {temJogos && !temporada?.encerrada && <Botao tipo="principal" onClick={registrar}>Registrar jogo</Botao>}
             {temJogos && !temporada?.encerrada && <Botao onClick={() => setEncerrando(true)}>Encerrar temporada</Botao>}
+            {temJogos && !temporada?.encerrada && <Botao tipo="discreto" onClick={registrar}>Registrar jogo</Botao>}
             {temporada?.encerrada && (
               <Botao
                 onClick={() => {
@@ -148,7 +148,7 @@ function Geral({ dados, ano, registrar }: { dados: DadosDaTemporada | undefined;
         <div className="temporada-corpo">
           <div>
             <Assunto titulo="Jogos">
-              <Jogos key={temporada.id} dados={dados} temporadaId={temporada.id} encerrada={temporada.encerrada} registrar={registrar} />
+              <Jogos key={temporada.id} dados={dados} temporadaId={temporada.id} encerrada={temporada.encerrada} />
             </Assunto>
           </div>
           <div>

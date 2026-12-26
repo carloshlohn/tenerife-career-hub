@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import { App } from '../../App'
+import { abrirRegistro } from '../../estrutura/registrar.test-util'
 import { registrosComProblema } from '../../dados/backup'
 import { db } from '../../dados/banco'
 import { chaveJogador, novoRegistro } from '../../dados/modelos'
@@ -23,7 +24,7 @@ beforeEach(async () => {
 
 async function preencher(nome: string, valor: string) {
   render(<App />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Registrar transferência' }))
+  await abrirRegistro('Transferência')
   const painel = within(await screen.findByRole('dialog', { name: 'Registrar transferência' }))
   await userEvent.type(await painel.findByLabelText('Nome do jogador'), nome)
   if (valor) await userEvent.type(painel.getByLabelText('Valor ($)'), valor)
@@ -60,7 +61,7 @@ test('sem valor não há alerta; informar o valor depois mostra o alerta antes d
   await userEvent.click(painel.getByRole('button', { name: 'Registrar transferência' }))
   await userEvent.click(await painel.findByRole('button', { name: 'Concluir' }))
 
-  await userEvent.click(await screen.findByRole('button', { name: /Informar valor/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Editar/ }))
   const edicao = within(await screen.findByRole('dialog', { name: 'Completar registro' }))
   await userEvent.type(await edicao.findByLabelText('Valor ($)'), '700')
   await userEvent.click(edicao.getByRole('button', { name: 'Salvar registro' }))
@@ -72,7 +73,7 @@ test('sem valor não há alerta; informar o valor depois mostra o alerta antes d
 
 test('a venda escolhe quem sai do elenco, e o registro pode ser apagado', async () => {
   render(<App />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Registrar transferência' }))
+  await abrirRegistro('Transferência')
   const painel = within(await screen.findByRole('dialog'))
   await userEvent.click(await painel.findByRole('radio', { name: 'Saída' }))
   await userEvent.click(painel.getByRole('button', { name: 'Registrar transferência' }))
@@ -82,7 +83,7 @@ test('a venda escolhe quem sai do elenco, e o registro pode ser apagado', async 
   await userEvent.click(await painel.findByRole('button', { name: 'Concluir' }))
   expect(await repos.transferencias.listar()).toMatchObject([{ nome: 'Abel Prado', sentido: 'saida', tipo: 'venda' }])
 
-  await userEvent.click(await screen.findByRole('button', { name: /Informar valor/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Editar/ }))
   const edicao = within(await screen.findByRole('dialog'))
   await userEvent.click(await edicao.findByRole('button', { name: 'Apagar registro' }))
   await userEvent.click(edicao.getByRole('button', { name: 'Apagar de vez' }))
@@ -217,7 +218,7 @@ test('venda de quem o save não conhece: a pergunta vem sem resposta e o formul�
   })
   await new Promise((pronto) => setTimeout(pronto, 5))
   render(<App />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Registrar transferência' }))
+  await abrirRegistro('Transferência')
   const painel = within(await screen.findByRole('dialog'))
   await userEvent.click(await painel.findByRole('radio', { name: 'Saída' }))
   await userEvent.selectOptions(painel.getByLabelText('Quem sai'), 'Outro, fora do elenco')

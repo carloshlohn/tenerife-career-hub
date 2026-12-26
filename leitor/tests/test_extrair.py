@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from falsos import TabelaFalsa, jogador_falso, link, save_falso
+from falsos_clube import condicao, corpo_das_contas, proposta, propostas
 from falsos_estatisticas import atuacao, financas, montar, partida
 from tenerife_leitor import extrair as modulo
 from tenerife_leitor.extrair import (
@@ -64,7 +65,7 @@ def test_o_aviso_do_orcamento_cabe_no_limite_de_50(decodificado):
 
     avisos = extrair(decodificado(save))["avisos"]
 
-    assert len(avisos) == 50 and "orçamento" in avisos[-1]
+    assert len(avisos) == 50 and "orçamento" in avisos[-2] and "as contas do clube" in avisos[-1]
 
 
 @pytest.mark.parametrize("vinculo", [
@@ -221,7 +222,10 @@ def decodificado(monkeypatch, tmp_path):
 def save_com_estatisticas():
     save = save_falso()
     payload, dbs = montar([partida(20260815, placar=(1, 0))], {900: [atuacao(20260815, gols=1)]}, clube=260)
-    save["payload"] = payload + financas(260)
+    save["payload"] = (payload + condicao([(900, 40, 1, 3, 20260920)], [(900, 1, 3, 20260910)])
+                       + financas(260, antes=corpo_das_contas(
+                           [(20260906, 16, 3000, 0)], vendas=[(20260905, 80_000, 1000, 950)]))
+                       + propostas(proposta(950, 1000, 260, 80_000, 20260905), hoje=20260914))
     save["dbs"][0].update(dbs[0])
     return save
 
@@ -232,7 +236,8 @@ def test_extrair_monta_os_dados_do_contrato(decodificado, capsys):
     assert set(dados) == {"dataCarreira", "clubeId", "colunas", "linhas", "elencoIds", "inicioTemporada",
                           "partidas", "classificacao", "incompletos", "avisos", "verba",
                           "verbaInicial", "verbaSalarial", "numeros",
-                          "jogosNaoLidos", "estatisticasLidas"}
+                          "jogosNaoLidos", "estatisticasLidas",
+                          "proximosJogos", "contas", "lesoes", "negocios", "propostas"}
     assert (dados["dataCarreira"], dados["clubeId"], dados["elencoIds"]) == ("2026-09-14", 260, [900])
     assert [linha[0] for linha in dados["linhas"]] == [900, 950]
     assert all(len(linha) == len(dados["colunas"]) for linha in dados["linhas"])
@@ -243,6 +248,11 @@ def test_extrair_monta_os_dados_do_contrato(decodificado, capsys):
     assert (dados["verba"], dados["verbaInicial"], dados["verbaSalarial"]) == (2_600_000, 2_600_000, 50_000)
     assert (dados["incompletos"], dados["avisos"], dados["jogosNaoLidos"]) == ([], [], [])
     assert dados["estatisticasLidas"] is True
+    assert dados["proximosJogos"] == []
+    assert dados["contas"]["totais"] == [{"codigo": 16, "categoria": "salarios", "tipo": "despesa", "valor": 3000}]
+    assert dados["lesoes"] == [{"id": 900, "inicio": "2026-09-10", "retorno": "2026-09-20"}]
+    assert [(x["id"], x["valor"], x["salarioNovo"]) for x in dados["negocios"]] == [(950, 80_000, 3000)]
+    assert [x["estado"] for x in dados["propostas"]] == ["aceita"]
     assert capsys.readouterr().err == ""
 
 
@@ -281,8 +291,26 @@ def test_orcamento_irreconhecivel_nao_apaga_as_partidas(decodificado, capsys):
 
     assert dados["verba"] is None and dados["verbaInicial"] is None and dados["verbaSalarial"] is None
     assert len(dados["partidas"]) == 1
-    assert len(dados["avisos"]) == 1 and "orçamento" in dados["avisos"][0]
+    assert dados["contas"] is None and dados["lesoes"] is not None
+    assert len(dados["avisos"]) == 2 and "orçamento" in dados["avisos"][0] and "contas" in dados["avisos"][1]
     assert "Aviso: não reconheci o orçamento" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("secao, nulos, aviso", [
+    (b"mtif", {"lesoes"}, "as lesões"),
+    (b"mfrt", {"negocios", "propostas"}, "as transferências"),
+    (b"mnft", {"contas"}, "as contas do clube"),
+    (b"mecf", {"proximosJogos"}, "o calendário"),
+])
+def test_uma_area_irreconhecivel_nao_apaga_as_outras(decodificado, secao, nulos, aviso):
+    save = save_com_estatisticas()
+    save["payload"] = save["payload"].replace(secao, b"mXXX")
+
+    dados = extrair(decodificado(save))
+
+    areas = ("proximosJogos", "contas", "lesoes", "negocios", "propostas")
+    assert {area for area in areas if dados[area] is None} == nulos
+    assert dados["avisos"][-1] == f"Não reconheci neste save: {aviso}."
 
 
 def test_sem_tabela_de_inicio_da_temporada(decodificado):

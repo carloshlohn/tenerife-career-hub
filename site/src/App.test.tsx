@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import { App } from './App'
+import { abrirRegistro } from './estrutura/registrar.test-util'
 
 beforeEach(() => {
   window.location.hash = ''
@@ -88,7 +89,7 @@ test('desligado em Hoje, o R não abre nada, e o botão deixa de anunciá-lo; Ct
   await userEvent.click(desligar)
   await userEvent.keyboard('r')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Registrar' })).not.toHaveAttribute('aria-keyshortcuts')
+  expect(screen.getByRole('button', { name: 'Registrar à mão' })).not.toHaveAttribute('aria-keyshortcuts')
   await userEvent.keyboard('{Control>}k{/Control}')
   expect(screen.getByRole('dialog')).toBeInTheDocument()
   await userEvent.keyboard('{Escape}')
@@ -116,7 +117,7 @@ test('Ctrl+K foca a busca, mesmo durante a digitação; Esc devolve o foco', asy
 
 test('com um painel aberto, os atalhos não abrem outro por cima', async () => {
   render(<App />)
-  await userEvent.click(screen.getByRole('button', { name: 'Registrar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Registrar à mão' }))
   await userEvent.keyboard('{Control>}k{/Control}')
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(screen.getByRole('dialog', { name: 'Registrar' })).toBeInTheDocument()
@@ -134,17 +135,13 @@ test('a busca ignora acentos, abre o primeiro resultado com Enter e oferece limp
   await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'História' })).toHaveFocus())
 })
 
-test.each([
-  ['#/hoje', 'Registrar jogo', 'Registrar jogo'],
-  ['#/temporada', 'Registrar jogo', 'Registrar jogo'],
-  ['#/elenco', 'Registrar jogador', 'Registrar jogador'],
-  ['#/historia', 'Registrar jogo', 'Registrar jogo'],
-])('em %s, "%s" já abre no tipo certo', async (rota, botao, titulo) => {
-  window.location.hash = rota
-  render(<App />)
-  await userEvent.click(await screen.findByRole('button', { name: botao }))
-  expect(screen.getByRole('dialog', { name: titulo })).toContainElement(document.activeElement as HTMLElement)
-})
+test.each([['Jogo', 'Registrar jogo'], ['Transferência', 'Registrar transferência'], ['Jogador', 'Registrar jogador']] as const)(
+  'registrar %s à mão continua possível, pelo pé da página', async (tipo, titulo) => {
+    render(<App />)
+    await abrirRegistro(tipo)
+    expect(screen.getByRole('dialog', { name: titulo })).toBeInTheDocument()
+  },
+)
 
 test('escolher o tipo da área atual muda o painel, em vez de só fechar, e dá para voltar', async () => {
   window.location.hash = '#/temporada'

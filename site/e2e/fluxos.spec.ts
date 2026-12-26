@@ -49,7 +49,8 @@ const prontoSemRede = (page: Page) =>
     return navigator.serviceWorker.controller !== null
   })
 
-const topo = (page: Page, nome: string) => page.locator('header').getByRole('button', { name: nome })
+/** Registrar à mão fica no pé de toda página. */
+const registrar = (page: Page) => page.locator('footer').getByRole('button', { name: 'Registrar à mão' })
 const area = (page: Page, nome: string) => page.getByRole('navigation', { name: 'Áreas' }).getByRole('link', { name: nome })
 
 async function importar(page: Page, dataCarreira: string) {
@@ -63,8 +64,32 @@ async function importar(page: Page, dataCarreira: string) {
   await expect(page.getByText(/^Última importação: carreira em/)).toBeVisible()
 }
 
+/** O leitor gravou um arquivo na pasta: o site avisa ao abrir, e nada entra sem a prévia. */
+async function acharNaPasta(page: Page, dataCarreira: string, aviso: string) {
+  await area(page, 'Hoje').click()
+  // Uma pasta de verdade do navegador, no lugar da que o usuário escolheria.
+  const abrirPasta = () => { Object.assign(window, { showDirectoryPicker: () => navigator.storage.getDirectory() }) }
+  await page.addInitScript(abrirPasta)
+  await page.evaluate(async (dados) => {
+    const pasta = await navigator.storage.getDirectory()
+    const escrita = await (await pasta.getFileHandle(dados.nome, { create: true })).createWritable()
+    await escrita.write(Uint8Array.from(dados.bytes))
+    await escrita.close()
+  }, { nome: `tenerife-${dataCarreira}.json.gz`, bytes: [...gerarArquivoFicticio({ dataCarreira })] })
+  await page.reload()
+  await page.getByRole('button', { name: 'Escolher a pasta dos arquivos' }).click()
+  // A escolha fica no pé da página, e o aviso, no topo.
+  await expect(page.getByText(aviso)).toBeInViewport()
+  await page.reload()
+  await page.getByRole('status').filter({ hasText: aviso }).getByRole('button', { name: 'Importar' }).click()
+  const painel = page.getByRole('dialog', { name: 'Conferir importação' })
+  await painel.getByRole('button', { name: 'Importar', exact: true }).click()
+  await expect(painel).toBeHidden()
+  await expect(page.getByText(aviso)).toBeHidden()
+}
+
 async function registrarJogo(page: Page, adversario: string) {
-  await topo(page, 'Registrar').click()
+  await registrar(page).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Jogo/ }).click()
   const painel = page.getByRole('dialog', { name: 'Registrar jogo' })
   await painel.getByLabel('Adversário', { exact: true }).fill(adversario)
@@ -93,7 +118,7 @@ async function buscarVolante(page: Page) {
 
 /** Uma compra que estoura o saldo da temporada: o alerta avisa, e o registro é salvo mesmo assim. */
 async function negocioComAlerta(page: Page, nome: string) {
-  await topo(page, 'Registrar').click()
+  await registrar(page).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Transferência/ }).click()
   const painel = page.getByRole('dialog', { name: 'Registrar transferência' })
   await painel.getByLabel('Nome do jogador').fill(nome)
@@ -139,6 +164,7 @@ test('importar, registrar, buscar, negociar e restaurar; e tudo de novo sem rede
   await prontoSemRede(page)
 
   await importar(page, '2026-10-15')
+  await acharNaPasta(page, '2026-10-20', 'Save de 20/10 encontrado.')
   await verEstatisticas(page)
   await registrarJogo(page, 'Ilha Serrana')
   await buscarVolante(page)

@@ -113,6 +113,67 @@ export const esquemaLinhaTabela = z.object({
   pontos: contagem,
 })
 
+const tipoDeJogo = z.enum(['liga', 'copa', 'amistoso'])
+const tipoDeNegocio = z.enum(['venda', 'compra'])
+const receitaOuDespesa = z.enum(['receita', 'despesa'])
+
+/** Os nomes das contas que o leitor conhece; as outras vêm com categoria null. */
+export const CATEGORIAS = ['vendaDeJogadores', 'bilheteria', 'carnes', 'premios', 'salarios', 'jogoEmCasa'] as const
+/** Nome que o site não conhece vale como conta sem nome: não é motivo para recusar o arquivo. */
+const categoria = z.enum(CATEGORIAS).nullable().catch(null)
+
+export const esquemaProximoJogo = z.object({
+  data,
+  competicao: z.string(),
+  competicaoNome: z.string().nullable(),
+  tipo: tipoDeJogo,
+  rodada: inteiro.nullable(),
+  mando: z.enum(['casa', 'fora']),
+  adversarioId: inteiro,
+  adversario: z.string().nullable(),
+})
+
+/** Só as em aberto, e só do elenco. */
+export const esquemaLesao = z.object({ id: inteiro, inicio: data.nullable(), retorno: data })
+
+/** Proposta cujo comprador é o clube atual do jogador. Sem valor ou data: o save não diz qual proposta valeu. */
+export const esquemaNegocio = z.object({
+  id: inteiro,
+  tipo: tipoDeNegocio,
+  clubeId: inteiro,
+  clube: z.string().nullable(),
+  valor: naoNegativo.nullable(),
+  data: data.nullable(),
+  /** Por semana. */
+  salarioNovo: naoNegativo.nullable(),
+})
+
+/** `estado` null: não se sabe se está aberta, foi recusada ou expirou. */
+export const esquemaProposta = z.object({
+  id: inteiro,
+  tipo: tipoDeNegocio,
+  clubeId: inteiro,
+  clube: z.string().nullable(),
+  valor: naoNegativo,
+  data,
+  estado: z.literal('aceita').nullable(),
+})
+
+export const esquemaTotalDaConta = z.object({
+  codigo: inteiro, categoria, tipo: receitaOuDespesa.nullable(), valor: naoNegativo,
+})
+export const esquemaMovimento = z.object({
+  data: data.nullable(), codigo: inteiro, categoria, tipo: receitaOuDespesa, valor: naoNegativo,
+})
+/** As contas do clube, que não são a verba de transferências. */
+export const esquemaContas = z.object({
+  /** Null: não lidos; os movimentos continuam valendo. */
+  totais: z.array(esquemaTotalDaConta).nullable(),
+  movimentos: z.array(esquemaMovimento),
+  /** Falso: houve lançamentos antes dos listados. */
+  movimentosCompletos: z.boolean(),
+})
+
 export const esquemaDados = z.object({
   dataCarreira: data,
   clubeId: z.literal(260),
@@ -141,6 +202,12 @@ export const esquemaDados = z.object({
   verbaInicial: naoNegativo.nullable().default(null),
   /** Verba semanal de salários. */
   verbaSalarial: naoNegativo.nullable().default(null),
+  // Nos cinco abaixo, null é área não reconhecida, vazio é lida e sem nada, e ausente é leitor antigo.
+  proximosJogos: z.array(esquemaProximoJogo).nullable().optional(),
+  lesoes: z.array(esquemaLesao).nullable().optional(),
+  propostas: z.array(esquemaProposta).nullable().optional(),
+  negocios: z.array(esquemaNegocio).nullable().optional(),
+  contas: esquemaContas.nullable().optional(),
 })
 
 export type Posicao = (typeof POSICOES)[number]
@@ -151,4 +218,12 @@ export type JogadorSave = z.infer<typeof esquemaJogador>
 export type DadosSave = z.infer<typeof esquemaDados>
 export type PartidaSave = DadosSave['partidas'][number]
 export type AtuacaoSave = PartidaSave['atuacoes'][number]
+/** As áreas que versões antigas do leitor não traziam. */
+export const AREAS_DO_SAVE = ['proximosJogos', 'lesoes', 'propostas', 'negocios', 'contas'] as const
+export type AreaDoSave = (typeof AREAS_DO_SAVE)[number]
+export type ProximoJogo = z.infer<typeof esquemaProximoJogo>
+export type Lesao = z.infer<typeof esquemaLesao>
+export type NegocioDoSave = z.infer<typeof esquemaNegocio>
+export type PropostaDoSave = z.infer<typeof esquemaProposta>
+export type Contas = z.infer<typeof esquemaContas>
 export type LinhaTabela = DadosSave['classificacao'][number]

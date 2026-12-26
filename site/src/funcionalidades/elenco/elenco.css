@@ -235,3 +235,7 @@ main:has(> .elenco) { max-width: none; padding: 0; }
 @media (pointer: coarse), (max-width: 639.98px) {
   .atributos li > button, .ligacao { min-height: 44px; }
 }
+
+/* Lesionado: na lista, no campo e na ficha. */
+.lesionado { display: block; color: var(--erro); font: 600 0.8125rem / 1.1 var(--fonte-dados); text-decoration: none; white-space: nowrap; }
+.ficha-jogador .jogador-lesao { width: fit-content; margin-top: var(--e2); padding: 2px var(--e3); border-radius: var(--raio); background: var(--atencao); color: var(--texto-na-areia); font-weight: 600; }

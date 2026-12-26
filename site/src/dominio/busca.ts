@@ -1,7 +1,9 @@
 // Busca de contratações: filtros sobre a base inteira, o que está ao alcance do clube e as sugestões para o time.
 import type { Posicao } from '../contrato/arquivoSave'
 import type { DadosJogador, Funcao, PesosPorFuncao, Tatica, Titulares } from '../dados/modelos'
+import { diaComAno } from './datas'
 import { atuaNaPosicao, FOLGA_DO_RESERVA, IDADE_DO_SUCESSOR, observar, type Vaga } from './diretor'
+import { ausenciasLongas, disponiveis, titularesDisponiveis, type Lesionados } from './disponiveis'
 import { podePedirEmprestado } from './emprestimo'
 import { encaixe, explicar, idade, rotuloPotencial } from './encaixe'
 import { POSICAO } from './formacoes'
@@ -24,6 +26,8 @@ export interface Contexto {
   pesos: PesosPorFuncao
   /** O que resta para contratar. Null ou ausente: não se sabe, e o preço não elimina ninguém. */
   verba?: number | null
+  /** Quem está machucado não conta para saber do que o time precisa. */
+  lesionados?: Lesionados
 }
 
 /** Tetos do que o clube consegue, tirados do próprio elenco. `null` não limita. */
@@ -239,20 +243,29 @@ export function referenciaDe(
 }
 
 export interface Necessidade {
-  tipo: 'profundidade' | 'sucessao' | 'encaixe'
+  tipo: 'cobertura' | 'profundidade' | 'sucessao' | 'encaixe'
   posicao: Posicao
   /** A frase do diretor, com os dados. */
   motivo: string
-  /** Titular com quem comparar. */
+  /** Titular com quem comparar; na cobertura, o lesionado. */
   referencia: DadosJogador | null
+  /** Só na cobertura: quando ele volta. */
+  retorno?: string
   /** O encaixe de um sugerido precisa passar disto. */
   minimo: number | null
   idadeMax: number
 }
 
-/** O que o diretor aponta e uma contratação resolve. Com menos de três, completa com as posições de menor encaixe. */
-export function necessidades(elenco: DadosJogador[], titulares: Titulares, vagas: Vaga[], ctx: Contexto): Necessidade[] {
-  const { hoje, pesos } = ctx
+const SEM_LESAO: Lesionados = new Map()
+
+/**
+ * O que o diretor aponta e uma contratação resolve. Com menos de três, completa com as posições de menor encaixe.
+ * Titular fora por muito tempo vem primeiro; as outras contam só com quem está disponível.
+ */
+export function necessidades(todos: DadosJogador[], escolhidos: Titulares, vagas: Vaga[], ctx: Contexto): Necessidade[] {
+  const { hoje, pesos, lesionados = SEM_LESAO } = ctx
+  const elenco = disponiveis(todos, lesionados)
+  const titulares = titularesDisponiveis(vagas, escolhidos, todos, lesionados, pesos)
   const notaDe = (j: DadosJogador, posicao: Posicao) => encaixe(j, funcaoDe(posicao), pesos).nota
   const porId = new Map(elenco.map((j) => [j.id, j]))
   const titularDe = (chave: string) => porId.get(titulares[chave] ?? NaN) ?? null
@@ -260,13 +273,29 @@ export function necessidades(elenco: DadosJogador[], titulares: Titulares, vagas
 
   const lista: Necessidade[] = []
   const cobertas = new Set<string>()
+  const jaCobre = (posicao: Posicao) => lista.some((n) => n.tipo === 'cobertura' && n.posicao === posicao)
+  for (const { jogador, lesao, vaga } of ausenciasLongas(todos, escolhidos, vagas, lesionados, hoje, pesos)) {
+    const { posicao } = vaga
+    const nota = notaDe(jogador, posicao)
+    const restam = elenco.filter((j) => atuaNaPosicao(j, posicao)).length
+    const lugares = vagas.filter((v) => atuaNaPosicao({ ...jogador, posicoes: [v.posicao] }, posicao)).length
+    cobertas.add(vaga.chave)
+    lista.push({
+      tipo: 'cobertura', posicao, referencia: jogador, retorno: lesao.retorno,
+      motivo:
+        `${nomeDe(jogador)} está lesionado${lesao.inicio ? ` desde ${diaComAno(lesao.inicio, hoje)}` : ''} e só volta em ${diaComAno(lesao.retorno, hoje)}. ` +
+        `Sem ele, ${restam === 0 ? 'ninguém joga' : restam === 1 ? 'só um joga' : `${restam} jogam`} ali, para ${lugares === 1 ? 'uma vaga' : `${lugares} vagas`}.`,
+      minimo: nota === null ? null : nota - FOLGA_DO_RESERVA,
+      idadeMax: IDADE_DO_REFORCO,
+    })
+  }
   // Sucessão primeiro: um titular veterano sem reserva também é falta de opções, e o sucessor resolve as duas.
   const observacoes = observar(elenco, { titulares } as Tatica, hoje, vagas, pesos).flatMap((o) => (o.tipo === 'contrato' ? [] : [o]))
   const URGENCIA = { sucessao: 0, profundidade: 1, encaixe: 2 }
   for (const o of observacoes.sort((a, b) => URGENCIA[a.tipo] - URGENCIA[b.tipo])) {
     const daPosicao = vagas.filter((v) => nomeDaPosicao(v.posicao) === o.dados.posicao)
     const vaga = daPosicao.find((v) => titulares[v.chave] === o.jogadorIds[0]) ?? daPosicao[0]
-    if (!vaga || cobertas.has(vaga.chave)) continue
+    if (!vaga || cobertas.has(vaga.chave) || (o.tipo !== 'sucessao' && jaCobre(vaga.posicao))) continue
     cobertas.add(vaga.chave)
     const referencia = titularDe(vaga.chave)
     const nota = referencia && notaDe(referencia, vaga.posicao)

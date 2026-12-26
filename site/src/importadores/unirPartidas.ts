@@ -2,6 +2,9 @@
 import type { PartidaSave } from '../contrato/arquivoSave'
 import { novoRegistro, type Atuacao, type Partida } from '../dados/modelos'
 import { nomeComparavel } from '../dominio/adversario'
+import { DIAS_DE_REMARCACAO, diasEntre } from '../dominio/calendario'
+import { jaJogada } from '../dominio/mar'
+import { nomeDaCompeticao } from '../dominio/proximos'
 
 export interface Uniao {
   /** Ainda não existiam no site. */
@@ -13,12 +16,6 @@ export interface Uniao {
   /** Jogadas de novo depois de voltar o save: a de antes é arquivada, e a nova entra no lugar. */
   refeitas: { antes: Partida; depois: Partida }[]
 }
-
-const NOME_DO_TIPO = { liga: 'Liga', copa: 'Copa', amistoso: 'Amistoso' }
-
-/** Sem o nome no save, o código distingue uma copa da outra. */
-const nomeDaCompeticao = (p: PartidaSave) =>
-  p.competicaoNome ?? (p.tipo === 'copa' ? `Copa ${p.competicao}` : NOME_DO_TIPO[p.tipo])
 
 function unirAtuacoes(guardadas: Atuacao[], lidas: Atuacao[]): Atuacao[] {
   // Pelo ID, não pela chave: num jogo, o ID é de uma pessoa só, mesmo que depois passe a outra.
@@ -89,6 +86,13 @@ export function unirPartidas(
           c.tipo === p.tipo &&
           c.temporadaId === temporadaDe(p.data) &&
           mesmoAdversario(c),
+      ) ??
+      // Marcado para um dia e jogado em outro.
+      candidatas.find(
+        (c) =>
+          c.data !== null && !jaJogada(c) && c.mando === p.mando && c.tipo === p.tipo &&
+          c.temporadaId === temporadaDe(p.data) && mesmoAdversario(c) &&
+          (p.tipo === 'liga' || diasEntre(c.data, p.data) <= DIAS_DE_REMARCACAO),
       )
     )
   }

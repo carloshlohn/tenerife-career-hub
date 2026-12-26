@@ -12,24 +12,29 @@ import { useJanela } from '../elenco/useJanela'
 import {
   comPonto, duasCasas, nomePor, plural, SETORES, setorDe, type Dados, type Selecao, type Setor,
 } from './dadosEstatisticas'
+import { NomeDoJogador, Parcial } from './partes'
 
 interface Propriedades { dados: Dados; selecao: Selecao }
 
 export function DestaquesDoElenco({ dados, selecao }: Propriedades) {
   const d = destaques(selecao.jogos)
   const ids = new Map(selecao.jogos.flatMap((j) => j.atuacoes.map((a) => [a.jogadorChave, a.jogadorId])))
+  const semMelhorNota = d.temNotas ? `ninguém jogou ${d.minimoDeJogos} vezes` : NAO_INFORMADO
   const item = (nome: string, destaque: Destaque | null, detalhe: (valor: number) => string, falta: string) => {
     const [primeiro, ...outros] = destaque?.chaves ?? []
-    const de = (chave: string) => nomePor(dados, chave, ids.get(chave)!)
     return (
       <div key={nome}>
         <dt>{nome}</dt>
-        {primeiro === undefined ? <dd className="estatisticas-falta">{falta}</dd> : (
+        {primeiro === undefined ? <dd className="estatisticas-falta"><Parcial se={selecao.atuacoesParciais}>{falta}</Parcial></dd> : (
           <>
-            <dd><a href={`#/elenco/${primeiro}`}>{de(primeiro)}</a></dd>
+            <dd><NomeDoJogador dados={dados} chave={primeiro} jogadorId={ids.get(primeiro)!} /></dd>
             <dd className="estatisticas-detalhe">
-              {detalhe(destaque!.valor)}
-              {outros.length > 0 && `, como ${outros.length === 1 ? de(outros[0]!) : `outros ${outros.length}`}`}
+              <Parcial se={selecao.atuacoesParciais}>
+                {detalhe(destaque!.valor)}
+                {outros.length > 0 && (outros.length === 1
+                  ? <>, como <NomeDoJogador dados={dados} chave={outros[0]!} jogadorId={ids.get(outros[0]!)!} /></>
+                  : `, como outros ${outros.length}`)}
+              </Parcial>
             </dd>
           </>
         )}
@@ -40,7 +45,7 @@ export function DestaquesDoElenco({ dados, selecao }: Propriedades) {
     <dl className="estatisticas-destaques">
       {item('Artilheiro', d.artilheiros, (v) => plural(v, 'gol', 'gols'), 'nenhum gol')}
       {item('Garçom', d.garcons, (v) => plural(v, 'assistência', 'assistências'), 'nenhuma assistência')}
-      {item('Maior nota média', d.melhorNota, (v) => `${umaCasa(v)}, mínimo de ${plural(d.minimoDeJogos, 'jogo', 'jogos')}`, NAO_INFORMADO)}
+      {item('Maior nota média', d.melhorNota, (v) => `${umaCasa(v)}, mínimo de ${plural(d.minimoDeJogos, 'jogo', 'jogos')}`, semMelhorNota)}
       {item('Mais minutos', d.maisMinutos, (v) => plural(v, 'minuto', 'minutos').replace(String(v), comPonto(v)), NAO_INFORMADO)}
     </dl>
   )
@@ -64,9 +69,11 @@ const semNumeros = (l: Linha) => (l.numeros ? undefined : traco(l.parcial ? NAO_
 const numero = (
   chave: string, titulo: string, largura: number, valor: (n: NumerosDoJogador) => number | null,
   celula?: (n: NumerosDoJogador) => ReactNode,
+  /** A coluna que depende dos minutos também fica parcial quando falta algum. */
+  usaMinutos = false,
 ): Coluna<Linha> => ({
   chave, titulo, largura, numerica: true, valor: (l) => l.numeros && valor(l.numeros), ausente: semNumeros,
-  ...(celula && { celula: (l: Linha) => celula(l.numeros!) }),
+  celula: (l) => <Parcial se={l.parcial || (usaMinutos && l.numeros!.faltamMinutos)}>{(celula ?? valor)(l.numeros!)}</Parcial>,
 })
 
 const COLUNAS: Coluna<Linha>[] = [
@@ -74,19 +81,20 @@ const COLUNAS: Coluna<Linha>[] = [
   { chave: 'posicao', titulo: 'Posição', largura: 80, valor: (l) => l.posicao && POSICAO[l.posicao].sigla },
   {
     chave: 'jogos', titulo: 'Jogos', largura: 96, numerica: true, valor: (l) => l.numeros?.jogos ?? null,
-    celula: (l) => <>{l.numeros!.jogos}{l.parcial && <> <span className="parcial">parcial</span></>}</>,
+    celula: (l) => <Parcial se={l.parcial}>{l.numeros!.jogos}</Parcial>,
     ausente: (l) => (l.parcial ? undefined : <span className="ausente">não jogou</span>),
   },
-  numero('minutos', 'Minutos', 92, (n) => n.minutos, (n) => <>{comPonto(n.minutos!)}{n.faltamMinutos && <> <span className="parcial">parcial</span></>}</>),
+  numero('minutos', 'Minutos', 92, (n) => n.minutos, (n) => comPonto(n.minutos!), true),
   numero('gols', 'Gols', 66, (n) => n.gols),
   numero('assistencias', 'Assist.', 74, (n) => n.assistencias),
   numero('participacoes', 'G+A', 66, (n) => n.participacoes),
-  numero('porNoventa', 'G+A/90', 82, (n) => n.porNoventa, (n) => duasCasas(n.porNoventa!)),
+  numero('porNoventa', 'G+A/90', 82, (n) => n.porNoventa, (n) => duasCasas(n.porNoventa!), true),
   { ...numero('nota', 'Nota', 76, (n) => n.nota, (n) => umaCasa(n.nota!)), destaque: true },
   numero('melhorNota', 'Melhor nota', 108, (n) => n.melhorNota, (n) => (n.melhorNotaExata ? umaCasa(n.melhorNota!) : `${n.melhorNota}*`)),
   {
     chave: 'semSofrerGol', titulo: 'Sem sofrer gol', largura: 124, numerica: true,
     valor: (l) => (l.numeros && defende(l) ? l.numeros.semSofrerGol : null),
+    celula: (l) => <Parcial se={l.parcial}>{l.numeros!.semSofrerGol}</Parcial>,
     ausente: (l) => semNumeros(l) ?? traco('não se aplica'),
   },
 ]
@@ -133,7 +141,11 @@ export function Jogadores({ dados, selecao }: Propriedades) {
     <section aria-labelledby="numeros-dos-jogadores">
       <div className="estatisticas-cabeca">
         <h2 id="numeros-dos-jogadores">Elenco</h2>
-        <p className="ausente">{plural(jogaram.length, 'jogador usado', 'jogadores usados')} em {plural(selecao.jogos.length, 'jogo', 'jogos')}</p>
+        <p className="ausente">
+          <Parcial se={selecao.atuacoesParciais}>
+            {`${plural(jogaram.length, 'jogador usado', 'jogadores usados')} em ${plural(selecao.jogos.length, 'jogo', 'jogos')}`}
+          </Parcial>
+        </p>
         <label className="ao-fim">
           Posição{' '}
           <select className="controle" value={escolha} onChange={(e) => setEscolha(e.target.value)}>
@@ -159,6 +171,7 @@ export function Jogadores({ dados, selecao }: Propriedades) {
       />
       <p className="nota-de-rodape">
         G+A: gols e assistências somados; G+A/90, a cada 90 minutos em campo. Sem sofrer gol: jogos de goleiros e defensores.
+        {linhas.some((l) => l.numeros?.faltamMinutos) && ' G+A/90 conta só os jogos com os minutos no save; G+A, todos.'}
         {linhas.some((l) => l.numeros && !l.numeros.melhorNotaExata) && ' * O save só guarda a nota arredondada dos jogos mais antigos.'}
         {linhas.some((l) => l.numeros?.notaArredondada) && ' A média usa a nota arredondada nesses jogos.'}
         {linhas.some((l) => l.parcial) && ' Parcial: há jogos que o save não mostrou por completo.'}

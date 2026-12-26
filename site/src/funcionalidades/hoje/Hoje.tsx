@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Partida } from '../../dados/modelos'
 import { useRepo } from '../../dados/useRepo'
 import { ehClassico } from '../../dominio/adversario'
 import { comMaiuscula, diaEMes, diaPorExtenso } from '../../dominio/datas'
 import { rodadasQueFaltam, type Jogado } from '../../dominio/mar'
-import { Vazio } from '../../estrutura/Pagina'
-import { Botao, BotaoLink } from '../../ui/Botao'
 import { formatarDinheiro, formatarDinheiroCurto } from '../../ui/dinheiro'
 import { LinhaDoMar } from '../../ui/LinhaDoMar'
 import { Backup, LembreteBackup } from './Backup'
@@ -14,6 +11,7 @@ import './Hoje.css'
 import { Importar } from './Importar'
 import { JogoAberto } from './JogoAberto'
 import { Opcoes } from './Opcoes'
+import { AvisoDaPasta } from './PastaDoSave'
 import { Placar } from './Placar'
 
 const MAXIMO_DE_PENDENCIAS = 3
@@ -77,13 +75,9 @@ function Abertura({ dados }: { dados: DadosDeHoje }) {
   )
 }
 
-function ProximoJogo({ jogo, hoje, registrar }: { jogo: Partida | null; hoje: string; registrar: () => void }) {
+function ProximoJogo({ jogo, hoje }: { jogo: DadosDeHoje['proximo']; hoje: string }) {
   if (!jogo) {
-    return (
-      <Vazio titulo="Nenhum marcado" acao={<Botao onClick={registrar}>Registrar jogo</Botao>}>
-        Basta o adversário, o mando e a competição.
-      </Vazio>
-    )
+    return <p className="nota">Nenhum jogo marcado. O calendário vem no próximo save que você importar.</p>
   }
   const passou = jogo.data !== null && jogo.data < hoje
   return (
@@ -95,9 +89,22 @@ function ProximoJogo({ jogo, hoje, registrar }: { jogo: Partida | null; hoje: st
         {ehClassico(jogo.adversario) && ' É o clássico.'}
       </p>
       {(passou || jogo.tipo !== 'liga') && (
-        <p className="nota">{passou ? 'O jogo já passou e está sem placar.' : jogo.competicao}</p>
+        <p className="nota">{passou ? 'O jogo já passou. O placar vem no próximo save.' : jogo.competicao}</p>
       )}
-      <Botao onClick={registrar}>Registrar jogo</Botao>
+    </div>
+  )
+}
+
+function Desfalques({ desfalques }: Pick<DadosDeHoje, 'desfalques'>) {
+  if (desfalques.length === 0) return null
+  return (
+    <div className="desfalques">
+      <h3>{desfalques.length === 1 ? 'Desfalque' : 'Desfalques'}</h3>
+      <ul>
+        {desfalques.map((d) => (
+          <li key={d.chave}><a href={`#/elenco/${d.chave}`}>{d.nome}</a>, lesionado até {d.volta}</li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -160,7 +167,7 @@ function ParaResolver({ pendencias }: { pendencias: DadosDeHoje['pendencias'] })
   )
 }
 
-export function Hoje({ registrar }: { registrar: () => void }) {
+export function Hoje() {
   const { dados, erro } = useRepo(carregarHoje)
   const [aberto, setAberto] = useState<Jogado | null>(null)
   const fechar = useCallback(() => setAberto(null), [])
@@ -193,14 +200,16 @@ export function Hoje({ registrar }: { registrar: () => void }) {
         {dados && !dados.ultimo && <Abertura dados={dados} />}
         {dados && !dados.vazio && <Numeros dados={dados} />}
       </div>
-      <LinhaDoMar jogos={dados?.liga ?? SEM_JOGOS} semPlacar={dados?.semPlacar} aoAbrir={setAberto} />
+      <LinhaDoMar jogos={dados?.liga ?? SEM_JOGOS} semPlacar={dados?.semPlacar} proximos={dados?.proximosDaLiga} aoAbrir={setAberto} />
+      <AvisoDaPasta />
       {erro && <p className="hoje-erro" role="alert">Não foi possível ler os seus dados: {erro.message}</p>}
 
       {dados && !dados.vazio && (
         <div className="hoje-corpo">
           <section>
             <h2>Próximo jogo</h2>
-            <ProximoJogo jogo={dados.proximo} hoje={dados.hoje} registrar={registrar} />
+            <ProximoJogo jogo={dados.proximo} hoje={dados.hoje} />
+            <Desfalques desfalques={dados.desfalques} />
           </section>
           <section>
             <h2>Para resolver</h2>
@@ -219,21 +228,6 @@ export function Hoje({ registrar }: { registrar: () => void }) {
             <h2>{dados.vazio ? 'Traga o seu save' : 'Atualizar com o save'}</h2>
             <Importar aoImportar={mostrarComeco} />
           </section>
-          {dados.vazio && (
-            <section key="mao">
-              <h2>Ou comece à mão</h2>
-              <Vazio
-                acao={
-                  <div className="acoes">
-                    <Botao onClick={registrar}>Registrar jogo</Botao>
-                    <BotaoLink href="#/elenco">Ver elenco</BotaoLink>
-                  </div>
-                }
-              >
-                Um jogo pede só adversário, mando e placar. Um jogador, nome, posição, idade e overall.
-              </Vazio>
-            </section>
-          )}
           <section key="backup">
             <h2>{dados.vazio ? 'Já tem um backup?' : 'Backup'}</h2>
             <Backup />

@@ -14,7 +14,7 @@ import { Rotulo } from '../../ui/Rotulo'
 import { dadosDe } from '../elenco/dadosElenco'
 import '../elenco/elenco.css'
 import {
-  adversariosConhecidos, apagarRascunho, camposDe, comOSave, competicoesConhecidas, guardarRascunho, lerRascunho, levarPara,
+  adversariosConhecidos, escalaveis, apagarRascunho, camposDe, comOSave, competicoesConhecidas, guardarRascunho, lerRascunho, levarPara,
   paraPartida, quantosGols, type Campos, type Erros,
 } from './camposDoJogo'
 import { carregarTemporada, type DadosDaTemporada } from './dadosTemporada'
@@ -594,7 +594,7 @@ function Escalacao({ valor, aoMudar, dados, jogadores, nomeDo }: {
   const id = useId()
   const doElenco = dados.jogadores.filter((j) => j.noElenco)
   if (!valor) {
-    const ultima = ultimaEscalacao(dados.partidas, dados.taticas, new Set(doElenco.map((j) => j.jogadorId)))
+    const ultima = ultimaEscalacao(dados.partidas, dados.taticas, escalaveis(dados))
     return (
       <>
         <p className="ausente">Nenhuma escalação neste jogo.</p>

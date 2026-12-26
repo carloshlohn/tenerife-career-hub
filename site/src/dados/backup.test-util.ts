@@ -69,6 +69,17 @@ export function exemplos() {
       incompletos: [7], jogosNaoLidos: [{ data: '2026-08-20', tipo: 'liga' }], estatisticasLidas: true, cedidos: [],
       avisos: ['Estatísticas incompletas.'],
       verba: 1_000_000, verbaInicial: null, verbaSalarial: 19_000,
+      proximosJogos: [{
+        data: '2026-08-28', competicao: 'C54', competicaoNome: null, tipo: 'liga' as const, rodada: null, mando: 'fora' as const,
+        adversarioId: 9, adversario: 'Rival B',
+      }],
+      lesoes: [{ id: 7, inicio: null, retorno: '2026-09-02' }],
+      propostas: [{ id: 7, tipo: 'venda' as const, clubeId: 9, clube: null, valor: 5, data: '2026-08-01', estado: null }],
+      negocios: [{ id: 7, tipo: 'compra' as const, clubeId: 9, clube: null, valor: null, data: null, salarioNovo: null }],
+      contas: {
+        totais: null, movimentosCompletos: false,
+        movimentos: [{ data: null, codigo: 13, categoria: null, tipo: 'receita' as const, valor: 90 }],
+      },
     },
     temporadas: {
       ...registro('t1'),

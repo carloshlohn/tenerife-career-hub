@@ -1,14 +1,20 @@
 // Cópia de segurança de tudo, menos a base de busca, que volta ao importar o save.
 // O arquivo restaurado é entrada não confiável: tamanho limitado e cada registro validado antes de gravar.
 import { z } from 'zod'
-import { ATRIBUTOS, esquemaAtuacao, esquemaJogador, esquemaLinhaTabela } from '../contrato/arquivoSave'
+import {
+  ATRIBUTOS, esquemaAtuacao, esquemaContas, esquemaJogador, esquemaLesao, esquemaLinhaTabela, esquemaMovimento, esquemaNegocio,
+  esquemaProposta, esquemaProximoJogo, esquemaTotalDaConta,
+} from '../contrato/arquivoSave'
 import { SLIDERS_LIGADOS } from '../estrutura/recursos'
 import { FORMACOES, MOEDAS, novoRegistro, type Preferencia } from './modelos'
 import { emTransacao, repos, type Repositorio } from './repositorios'
 
-/** A 2 acrescentou `apelidos`, opcional, aos jogadores: o arquivo da 1 é lido como está. */
-export const VERSAO_ESQUEMA = 2
-const VERSOES_LIDAS: unknown[] = [1, VERSAO_ESQUEMA]
+/**
+ * A 2 acrescentou `apelidos` aos jogadores; a 3, o que o save traz a mais às importações. Tudo opcional: os arquivos
+ * da 1 e da 2 são lidos como estão.
+ */
+export const VERSAO_ESQUEMA = 3
+const VERSOES_LIDAS: unknown[] = [1, 2, VERSAO_ESQUEMA]
 export const LIMITE_BACKUP = 50 * 1024 * 1024
 /** Teto de cada lista, com muita folga sobre uma carreira longa. */
 const LIMITE_REGISTROS = 50_000
@@ -97,6 +103,18 @@ const esquemas = {
     verba: numero.nullable().optional(),
     verbaInicial: numero.nullable().optional(),
     verbaSalarial: numero.nullable().optional(),
+    proximosJogos: z.array(z.strictObject(esquemaProximoJogo.shape)).nullable().optional(),
+    lesoes: z.array(z.strictObject(esquemaLesao.shape)).nullable().optional(),
+    propostas: z.array(z.strictObject(esquemaProposta.shape)).nullable().optional(),
+    negocios: z.array(z.strictObject(esquemaNegocio.shape)).nullable().optional(),
+    contas: z
+      .strictObject({
+        ...esquemaContas.shape,
+        totais: z.array(z.strictObject(esquemaTotalDaConta.shape)).nullable(),
+        movimentos: z.array(z.strictObject(esquemaMovimento.shape)),
+      })
+      .nullable()
+      .optional(),
   }),
   temporadas: de({
     inicio: texto,

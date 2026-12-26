@@ -6,7 +6,7 @@ Projeto de torcedor. Não tem vínculo com o CD Tenerife nem com a EA.
 
 ## Como usar
 
-1. No PC com o jogo, rode o leitor (pasta `leitor`). Ele copia o save mais recente do Tenerife, lê só a cópia e grava um arquivo `tenerife-AAAA-MM-DD.json.gz` em Downloads.
+1. No PC com o jogo, rode o leitor (pasta `leitor`). Ele copia o save mais recente do Tenerife, lê só a cópia e grava um arquivo `tenerife-AAAA-MM-DD.json.gz` em Downloads, na pasta "Tenerife Career Hub".
 2. Abra o site no Chrome ou no Edge e escolha **Importar save**.
 3. Repita a cada dez jogos, ou antes disso: o save guarda só os jogos mais recentes de cada jogador.
 

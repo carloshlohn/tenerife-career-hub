@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAtalhoR } from './estrutura/atalhoR'
 import { useAtalhos } from './estrutura/atalhos'
 import { Busca } from './estrutura/Busca'
+import { BotaoImportar } from './estrutura/importacao'
 import { Registrar, type TipoRegistro } from './estrutura/Registrar'
 import { Rodape } from './estrutura/Rodape'
 import { AREAS, useRota } from './estrutura/rotas'
@@ -57,20 +58,22 @@ export function App() {
           <Botao onClick={buscar} aria-keyshortcuts="Control+K" title="Atalho: Ctrl+K">
             Buscar
           </Botao>
-          <Botao tipo="principal" onClick={escolherRegistro} aria-keyshortcuts={atalhoR ? 'R' : undefined} title={atalhoR ? 'Atalho: R' : undefined}>
-            Registrar
-          </Botao>
+          <BotaoImportar />
         </div>
       </header>
       <main ref={principal}>
-        {area === 'hoje' && <Hoje registrar={registrarJogo} />}
+        {area === 'hoje' && <Hoje />}
         {area === 'elenco' && <Elenco registrar={() => registrar('jogador')} />}
         {area === 'estatisticas' && <Estatisticas />}
         {area === 'mercado' && <Mercado />}
         {area === 'temporada' && <Temporada registrar={registrarJogo} />}
-        {area === 'historia' && <Historia registrar={registrarJogo} />}
+        {area === 'historia' && <Historia />}
       </main>
-      <Rodape />
+      <Rodape>
+        <Botao tipo="discreto" onClick={escolherRegistro} aria-keyshortcuts={atalhoR ? 'R' : undefined} title={atalhoR ? 'Atalho: R' : undefined}>
+          Registrar à mão
+        </Botao>
+      </Rodape>
       {aberto === 'registrar' && <Registrar tipo={tipo} area={area} aoFechar={fechar} />}
       {aberto === 'busca' && <Busca aoFechar={fechar} />}
     </div>

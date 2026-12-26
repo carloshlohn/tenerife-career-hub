@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { POSICOES, type Posicao } from '../../contrato/arquivoSave'
 import { alcanceDo, FILTRO_VAZIO, nomeDe } from '../../dominio/busca'
 import { SEMANAS_DO_ANO } from '../../dominio/preco'
+import { BotaoImportar } from '../../estrutura/importacao'
 import { Pagina, Vazio } from '../../estrutura/Pagina'
 import { useRota } from '../../estrutura/rotas'
-import { BotaoLink } from '../../ui/Botao'
 import { formatarDinheiro } from '../../ui/dinheiro'
 import { Busca, MAXIMO_COMPARADOS, type FiltroDaTela } from './Busca'
 import { Comparar } from './Comparar'
@@ -41,7 +41,7 @@ export function Mercado() {
   const { dados, erro } = useMercado()
   const { resto } = useRota()
   if (dados && dados.base.length > 0) return <Telas dados={dados} />
-  // Registrar e ver negócios não depende do save.
+  // Ver negócios não depende do save.
   const negociando = resto[0] === 'negociacoes'
   return (
     <Pagina titulo="Mercado" resumo={RESUMO}>
@@ -49,7 +49,7 @@ export function Mercado() {
       {negociando ? <Negociacoes /> : erro ? (
         <p role="alert">Não deu para abrir os dados do mercado. {erro.message}</p>
       ) : (
-        <Vazio acao={<BotaoLink tipo="principal" href="#/hoje">Importar o save</BotaoLink>}>
+        <Vazio acao={<BotaoImportar />}>
           {dados ? 'A busca usa os jogadores do seu save. Importe o arquivo do leitor para ver as sugestões.' : 'Abrindo os jogadores…'}
         </Vazio>
       )}

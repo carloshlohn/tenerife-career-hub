@@ -4,7 +4,7 @@ import type { Classificacao, Partida, Temporada } from '../../dados/modelos'
 import { repos } from '../../dados/repositorios'
 import { idade } from '../../dominio/encaixe'
 import {
-  FILTROS, filtroPadrao, jogosDoFiltro, type Atleta, type FiltroDeJogos,
+  faltaAtuacao, FILTROS, filtroPadrao, jogosDoFiltro, type Atleta, type FiltroDeJogos,
 } from '../../dominio/estatisticasDoTime'
 import type { Jogado } from '../../dominio/mar'
 import { funcaoDe } from '../../dominio/perfis'
@@ -32,11 +32,17 @@ export interface Selecao {
   temporada: Temporada | null
   temporadaId: string
   filtro: FiltroDeJogos
-  /** Ninguém escolheu o filtro, e ainda não há jogo oficial. */
+  /** Ninguém escolheu o filtro, e nenhum jogo oficial foi lido. */
   soHaAmistosos: boolean
   jogos: Jogado[]
-  /** Se podem faltar jogos aos números. */
+  /** A temporada tem algum jogo com placar, em qualquer filtro. */
+  temJogos: boolean
+  /** Os jogos da temporada que o save pode não ter trazido. */
+  faltam: { oficiais: boolean; amistosos: boolean }
+  /** Podem faltar jogos deste filtro: nenhum total está fechado. */
   parcial: boolean
+  /** Podem faltar jogos ou o que alguém fez neles: notas, minutos e autores dos gols não estão fechados. */
+  atuacoesParciais: boolean
 }
 
 /** A temporada e os jogos que o endereço pede: `?ano=2026&jogos=todos`. */
@@ -48,10 +54,12 @@ export function selecionar(dados: Dados, parametros: URLSearchParams): Selecao {
   const padrao = filtroPadrao(dados.partidas, temporadaId)
   const filtro = pedido ?? padrao
   const faltam = temporada ? jogosQueFaltam(temporada, dados) : { oficiais: false, amistosos: false }
+  const jogos = jogosDoFiltro(dados.partidas, temporadaId, filtro)
+  const parcial = (filtro !== 'amistosos' && faltam.oficiais) || (filtro !== 'oficiais' && faltam.amistosos)
   return {
-    temporada, temporadaId, filtro, soHaAmistosos: pedido === undefined && padrao === 'amistosos',
-    jogos: jogosDoFiltro(dados.partidas, temporadaId, filtro),
-    parcial: (filtro !== 'amistosos' && faltam.oficiais) || (filtro !== 'oficiais' && faltam.amistosos),
+    temporada, temporadaId, filtro, jogos, faltam, parcial, soHaAmistosos: pedido === undefined && padrao === 'amistosos',
+    temJogos: jogosDoFiltro(dados.partidas, temporadaId, 'todos').length > 0,
+    atuacoesParciais: parcial || faltaAtuacao(jogos),
   }
 }
 

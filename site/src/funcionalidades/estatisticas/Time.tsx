@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import {
   comparadoALiga, desempenho, divisaoPorIdade, divisaoPorPosicao, mediaDoTime, melhorEPior, numerosPorJogador, porCompeticao,
-  sequenciaAtual, type Desempenho, type Faixa, type Sequencia,
+  sequenciaAtual, type Desempenho, type Faixa, type Parte, type Sequencia,
 } from '../../dominio/estatisticasDoTime'
 import { diaEMes } from '../../dominio/datas'
 import { POSICAO } from '../../dominio/formacoes'
@@ -11,14 +11,15 @@ import { posicaoNaLiga } from '../../dominio/temporada'
 import { Assunto } from '../../estrutura/Pagina'
 import { Valor } from '../../ui/Valor'
 import { umaCasa } from '../elenco/dadosElenco'
-import { comPonto, nomePor, plural, porcento, temAtuacoes, type Dados, type Selecao } from './dadosEstatisticas'
+import { comPonto, plural, porcento, temAtuacoes, type Dados, type Selecao } from './dadosEstatisticas'
 import { GraficoJogos } from './GraficoJogos'
+import { NomeDoJogador, Parcial } from './partes'
 
 interface Propriedades { dados: Dados; selecao: Selecao }
 
 const placar = (d: Pick<Desempenho, 'vitorias' | 'empates' | 'derrotas'>) => `${d.vitorias}–${d.empates}–${d.derrotas}`
 
-export function DestaquesDoTime({ selecao: { jogos } }: Propriedades) {
+export function DestaquesDoTime({ selecao: { jogos, parcial, atuacoesParciais } }: Propriedades) {
   const d = desempenho(jogos)
   const nota = mediaDoTime(jogos)
   const itens: [string, ReactNode][] = [
@@ -29,7 +30,11 @@ export function DestaquesDoTime({ selecao: { jogos } }: Propriedades) {
     ['Gols sofridos por jogo', umaCasa(d.golsContraPorJogo!)],
     ['Nota média', nota === null ? <span className="estatisticas-falta">não informado</span> : umaCasa(nota)],
   ]
-  return <dl className="estatisticas-numeros">{itens.map(([nome, valor]) => <div key={nome}><dt>{nome}</dt><dd>{valor}</dd></div>)}</dl>
+  return <dl className="estatisticas-numeros">
+    {itens.map(([nome, valor]) => (
+      <div key={nome}><dt>{nome}</dt><dd><Parcial se={nome === 'Nota média' ? atuacoesParciais : parcial}>{valor}</Parcial></dd></div>
+    ))}
+  </dl>
 }
 
 const PLURAIS = { V: ['vitória', 'vitórias'], E: ['empate', 'empates'], D: ['derrota', 'derrotas'] } as const
@@ -46,13 +51,18 @@ const FAIXAS: Record<Faixa, string> = { ate21: 'Até 21 anos', de22a28: '22 a 28
 const ULTIMOS = 5
 const MAIS_USADOS = 11
 
-const cabeca = (...nomes: ReactNode[]) => <thead><tr>{nomes.map((n, i) => <th key={i} scope="col">{n}</th>)}</tr></thead>
+/** `parcial` marca cada coluna de números: todas podem crescer. A primeira, e as de `fixas`, só dizem de quem são. */
+const cabeca = (parcial: boolean, nomes: ReactNode[], fixas: ReactNode[] = []) => (
+  <thead>
+    <tr>{nomes.map((n, i) => <th key={i} scope="col"><Parcial se={parcial && i > 0 && !fixas.includes(n)}>{n}</Parcial></th>)}</tr>
+  </thead>
+)
 const linkDoJogo = (j: Jogado) => (
   <a href={`#/temporada/jogo/${j.id}`}>{j.golsPro} a {j.golsContra} contra {j.adversario}</a>
 )
 
 export function Time({ dados, selecao }: Propriedades) {
-  const { jogos, filtro, temporada } = selecao
+  const { jogos, filtro, temporada, parcial, atuacoesParciais } = selecao
   const geral = desempenho(jogos)
   const { vitoria, derrota } = melhorEPior(jogos)
   const sequencia = sequenciaAtual(jogos)
@@ -60,6 +70,14 @@ export function Time({ dados, selecao }: Propriedades) {
   const tabela = temporada && filtro !== 'amistosos' ? posicaoNaLiga(dados.classificacoes, temporada).tabela : null
   const liga = tabela && comparadoALiga(tabela.linhas)
   const comFicha = temAtuacoes(jogos)
+
+  const resumo: [string, ReactNode][] = [
+    ['Sequência atual', sequencia && textoDaSequencia(sequencia)],
+    ['Maior vitória', vitoria ? linkDoJogo(vitoria) : 'nenhuma vitória'],
+    ['Pior derrota', derrota ? linkDoJogo(derrota) : 'nenhuma derrota'],
+    ['Sem sofrer gol', plural(geral.semSofrer, 'jogo', 'jogos')],
+    ['Sem marcar', plural(geral.semMarcar, 'jogo', 'jogos')],
+  ]
 
   const linhaDeDesempenho = (nome: string, d: Desempenho) => d.jogos > 0 && (
     <tr key={nome}>
@@ -86,12 +104,9 @@ export function Time({ dados, selecao }: Propriedades) {
               )
             })}
           </ol>
+          {parcial && <p className="nota-de-rodape">Só os jogos lidos: pode faltar algum entre eles.</p>}
           <dl className="estatisticas-lista">
-            {sequencia && <div><dt>Sequência atual</dt><dd>{textoDaSequencia(sequencia)}</dd></div>}
-            <div><dt>Maior vitória</dt><dd>{vitoria ? linkDoJogo(vitoria) : 'nenhuma vitória'}</dd></div>
-            <div><dt>Pior derrota</dt><dd>{derrota ? linkDoJogo(derrota) : 'nenhuma derrota'}</dd></div>
-            <div><dt>Sem sofrer gol</dt><dd>{plural(geral.semSofrer, 'jogo', 'jogos')}</dd></div>
-            <div><dt>Sem marcar</dt><dd>{plural(geral.semMarcar, 'jogo', 'jogos')}</dd></div>
+            {resumo.map(([nome, valor]) => <div key={nome}><dt>{nome}</dt><dd><Parcial se={parcial}>{valor}</Parcial></dd></div>)}
           </dl>
         </Assunto>
       </div>
@@ -100,7 +115,10 @@ export function Time({ dados, selecao }: Propriedades) {
         <div>
           <Assunto titulo="Desempenho">
             <table className="quadro" aria-label="Desempenho">
-              {cabeca('Onde', 'Jogos', <abbr title="Vitórias, empates e derrotas">V–E–D</abbr>, <abbr title="Gols feitos">GP</abbr>, <abbr title="Gols sofridos">GC</abbr>, <abbr title="Aproveitamento">Aprov.</abbr>)}
+              {cabeca(parcial, [
+                'Onde', 'Jogos', <abbr title="Vitórias, empates e derrotas">V–E–D</abbr>, <abbr title="Gols feitos">GP</abbr>,
+                <abbr title="Gols sofridos">GC</abbr>, <abbr title="Aproveitamento">Aprov.</abbr>,
+              ])}
               <tbody>
                 {linhaDeDesempenho('Em casa', desempenho(jogos.filter((j) => j.mando === 'casa')))}
                 {linhaDeDesempenho('Fora', desempenho(jogos.filter((j) => j.mando === 'fora')))}
@@ -111,7 +129,7 @@ export function Time({ dados, selecao }: Propriedades) {
           {liga && (
             <Assunto titulo="Contra a liga">
               <table className="quadro" aria-label="Contra a liga">
-                {cabeca('Por jogo', 'Tenerife', 'Média da liga', 'Colocação')}
+                {cabeca(false, ['Por jogo', 'Tenerife', 'Média da liga', 'Colocação'])}
                 <tbody>
                   {([['Gols feitos por jogo', liga.ataque], ['Gols sofridos por jogo', liga.defesa]] as const).map(([nome, n]) => (
                     <tr key={nome}>
@@ -124,12 +142,12 @@ export function Time({ dados, selecao }: Propriedades) {
               <p className="nota-de-rodape">Pela classificação do save de {diaEMes(tabela.data)}. Na defesa, o 1º é quem sofre menos.</p>
             </Assunto>
           )}
-          {comFicha && <PorPosicao dados={dados} jogos={jogos} />}
-          {comFicha && <PorIdade dados={dados} jogos={jogos} />}
+          {comFicha && <PorPosicao dados={dados} jogos={jogos} parcial={atuacoesParciais} />}
+          {comFicha && <PorIdade dados={dados} jogos={jogos} parcial={atuacoesParciais} />}
         </div>
         <div>
-          {comFicha && <Participacao dados={dados} jogos={jogos} />}
-          {comFicha && <MaisUsados dados={dados} jogos={jogos} />}
+          {comFicha && <Participacao dados={dados} jogos={jogos} parcial={atuacoesParciais} />}
+          {comFicha && <MaisUsados dados={dados} jogos={jogos} parcial={atuacoesParciais} />}
         </div>
       </div>
       <p className="nota-de-rodape">
@@ -139,11 +157,9 @@ export function Time({ dados, selecao }: Propriedades) {
   )
 }
 
-interface PropriedadesDaDivisao { dados: Dados; jogos: Jogado[] }
+interface PropriedadesDaDivisao { dados: Dados; jogos: Jogado[]; /** Pode faltar o que alguém fez. */ parcial: boolean }
 
-const linkDoJogador = (dados: Dados, chave: string, id: number) => <a href={`#/elenco/${chave}`}>{nomePor(dados, chave, id)}</a>
-
-function Participacao({ dados, jogos }: PropriedadesDaDivisao) {
+function Participacao({ dados, jogos, parcial }: PropriedadesDaDivisao) {
   // Só os jogos em que o save disse quem jogou: nos outros, ninguém poderia ter participado.
   const comAtuacoes = jogos.filter((j) => j.atuacoes.length > 0)
   const gols = desempenho(comAtuacoes).golsPro
@@ -154,43 +170,45 @@ function Participacao({ dados, jogos }: PropriedadesDaDivisao) {
   const semAutor = Math.max(0, gols - quem.reduce((soma, [, n]) => soma + n.gols, 0))
   return (
     <Assunto titulo="De quem saem os gols">
-      {gols === 0 ? <p>O time ainda não marcou nestes jogos.</p> : (
+      {gols === 0 ? (
+        <p>{desempenho(jogos).golsPro > 0 ? 'O save não trouxe quem fez os gols destes jogos.' : 'O time ainda não marcou nestes jogos.'}</p>
+      ) : (
         <table className="quadro participacao" aria-label="Participação nos gols">
-          {cabeca('Jogador', 'Gols', <abbr title="Assistências">Assist.</abbr>, 'Participou de')}
+          {cabeca(parcial, ['Jogador', 'Gols', <abbr title="Assistências">Assist.</abbr>, 'Participou de'])}
           <tbody>
             {quem.map(([chave, n]) => {
               const parte = Math.min(1, n.participacoes / gols)
               return (
                 <tr key={chave}>
-                  <th scope="row">{linkDoJogador(dados, chave, n.jogadorId)}</th>
+                  <th scope="row"><NomeDoJogador dados={dados} chave={chave} jogadorId={n.jogadorId} /></th>
                   <td>{n.gols}</td><td>{n.assistencias}</td>
                   <td className="com-barra"><span>{porcento(parte)}</span><i aria-hidden="true" style={{ inlineSize: `${(n.participacoes / maior) * 72}px` }} /></td>
                 </tr>
               )
             })}
-            {semAutor > 0 && <tr><th scope="row">Sem autor no save</th><td>{semAutor}</td><td /><td /></tr>}
+            {semAutor > 0 && <tr><th scope="row">{parcial ? 'Autor não informado' : 'Sem autor no save'}</th><td>{semAutor}</td><td /><td /></tr>}
           </tbody>
         </table>
       )}
-      {gols > 0 && <p className="nota-de-rodape">Parte dos {plural(gols, 'gol', 'gols')} do time com gol ou assistência do jogador. Um gol pode contar para dois.</p>}
+      {gols > 0 && <p className="nota-de-rodape">Parte dos {plural(gols, 'gol', 'gols')} do time{comAtuacoes.length < jogos.length && ', só nos jogos em que o save diz quem jogou,'} com gol ou assistência do jogador. Um gol pode contar para dois.</p>}
     </Assunto>
   )
 }
 
-function MaisUsados({ dados, jogos }: PropriedadesDaDivisao) {
+function MaisUsados({ dados, jogos, parcial }: PropriedadesDaDivisao) {
   const onze = [...numerosPorJogador(jogos)].filter(([, n]) => n.minutos !== null)
     .sort(([, a], [, b]) => b.minutos! - a.minutos! || b.jogos - a.jogos).slice(0, MAIS_USADOS)
   return (
     <Assunto titulo="Quem mais joga">
       <table className="quadro" aria-label="Quem mais joga">
-        {cabeca('Jogador', 'Posição', 'Jogos', 'Minutos')}
+        {cabeca(parcial, ['Jogador', 'Posição', 'Jogos', 'Minutos'], ['Posição'])}
         <tbody>
           {onze.map(([chave, n]) => {
             const posicao = dados.atletas.get(chave)?.posicao
             return (
               <tr key={chave}>
-                <th scope="row">{linkDoJogador(dados, chave, n.jogadorId)}</th>
-                <td><Valor>{posicao ? POSICAO[posicao].sigla : null}</Valor></td><td>{n.jogos}</td><td>{comPonto(n.minutos!)}</td>
+                <th scope="row"><NomeDoJogador dados={dados} chave={chave} jogadorId={n.jogadorId} /></th>
+                <td><Valor>{posicao ? POSICAO[posicao].sigla : null}</Valor></td><td>{n.jogos}</td><td><Parcial se={n.faltamMinutos}>{comPonto(n.minutos!)}</Parcial></td>
               </tr>
             )
           })}
@@ -201,16 +219,19 @@ function MaisUsados({ dados, jogos }: PropriedadesDaDivisao) {
   )
 }
 
-function PorPosicao({ dados, jogos }: PropriedadesDaDivisao) {
+const Minutos = ({ minutos, faltamMinutos }: Pick<Parte, 'minutos' | 'faltamMinutos'>) =>
+  minutos === null ? <Valor>{null}</Valor> : <Parcial se={faltamMinutos}>{comPonto(minutos)}</Parcial>
+
+function PorPosicao({ dados, jogos, parcial }: PropriedadesDaDivisao) {
   return (
     <Assunto titulo="Por posição">
       <table className="quadro" aria-label="Por posição">
-        {cabeca('Posição na ficha', 'Jogadores', 'Minutos', 'Gols', 'Nota')}
+        {cabeca(parcial, ['Posição na ficha', 'Jogadores', 'Minutos', 'Gols', 'Nota'])}
         <tbody>
           {divisaoPorPosicao(jogos, dados.atletas).map((p) => (
             <tr key={p.posicao}>
               <th scope="row">{p.posicao ? POSICAO[p.posicao].nome : 'Não informada'}</th>
-              <td>{p.jogadores}</td><td><Valor>{p.minutos === null ? null : comPonto(p.minutos)}</Valor></td><td>{p.gols}</td>
+              <td>{p.jogadores}</td><td><Minutos {...p} /></td><td>{p.gols}</td>
               <td><strong><Valor>{p.nota === null ? null : umaCasa(p.nota)}</Valor></strong></td>
             </tr>
           ))}
@@ -220,24 +241,25 @@ function PorPosicao({ dados, jogos }: PropriedadesDaDivisao) {
   )
 }
 
-function PorIdade({ dados, jogos }: PropriedadesDaDivisao) {
+function PorIdade({ dados, jogos, parcial }: PropriedadesDaDivisao) {
   const faixas = divisaoPorIdade(jogos, dados.atletas)
+  const faltamMinutos = faixas.some((f) => f.faltamMinutos)
   const total = faixas.reduce((soma, f) => soma + (f.minutos ?? 0), 0)
   return (
     <Assunto titulo="Por idade">
       <table className="quadro" aria-label="Por idade">
-        {cabeca('Idade no dia do jogo', 'Jogadores', 'Minutos', 'Dos minutos', 'Gols')}
+        {cabeca(parcial, ['Idade no dia do jogo', 'Jogadores', 'Minutos', 'Dos minutos', 'Gols'])}
         <tbody>
           {faixas.map((f) => (
             <tr key={f.faixa}>
               <th scope="row">{FAIXAS[f.faixa]}</th>
-              <td>{f.jogadores}</td><td><Valor>{f.minutos === null ? null : comPonto(f.minutos)}</Valor></td>
-              <td><Valor>{f.minutos === null || total === 0 ? null : porcento(f.minutos / total)}</Valor></td><td>{f.gols}</td>
+              <td>{f.jogadores}</td><td><Minutos {...f} /></td>
+              <td>{f.minutos === null || total === 0 ? <Valor>{null}</Valor> : <Parcial se={faltamMinutos}>{porcento(f.minutos / total)}</Parcial>}</td><td>{f.gols}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {faixas.some((f) => f.faltamMinutos) && <p className="nota-de-rodape">Faltam os minutos de alguns jogos.</p>}
+      {faltamMinutos && <p className="nota-de-rodape">Faltam os minutos de alguns jogos.</p>}
     </Assunto>
   )
 }

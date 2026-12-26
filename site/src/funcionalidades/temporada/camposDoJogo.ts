@@ -5,6 +5,8 @@ import type { PartidaDigitada } from '../../dados/temporadas'
 import { repos } from '../../dados/repositorios'
 import { SEM_NOME } from '../../dominio/adversario'
 import { emOrdemDeJogo, jaJogada, jogosEncerrados } from '../../dominio/mar'
+import { lesionadosEm } from '../../dominio/disponiveis'
+import { dataDosJogos } from '../../dominio/proximos'
 import { PRIMEIRA_TEMPORADA, TENERIFE, ultimaEscalacao } from '../../dominio/temporada'
 import type { DadosDaTemporada } from './dadosTemporada'
 
@@ -49,8 +51,14 @@ export function adversariosConhecidos(dados: DadosDaTemporada): string[] {
 
 const comoTexto = (n: number | string | null | undefined) => String(n ?? '')
 
+/** Quem pode ser sugerido na escalação: do elenco e sem lesão. */
+export function escalaveis({ jogadores, importacoes, partidas }: DadosDaTemporada): Set<number> {
+  const lesionados = lesionadosEm(importacoes, dataDosJogos(importacoes, partidas))
+  return new Set(jogadores.filter((j) => j.noElenco && !lesionados.has(j.jogadorId)).map((j) => j.jogadorId))
+}
+
 export function camposDe(partida: Partida | null, dados: DadosDaTemporada): Campos {
-  const elenco = new Set(dados.jogadores.filter((j) => j.noElenco).map((j) => j.jogadorId))
+  const elenco = escalaveis(dados)
   if (partida) {
     return {
       adversario: partida.adversario, mando: partida.mando, competicao: partida.competicao, tipo: partida.tipo, outra: false,

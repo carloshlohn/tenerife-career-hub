@@ -10,7 +10,7 @@ import pytest
 
 from falsos_estatisticas import (CLUBE, FASE_COPA, FASE_LIGA, FASE_TORNEIO, NOMES, RIVAL, TERCEIRO, atuacao, financas,
                                  montar, partida)
-from tenerife_leitor.estatisticas import EstruturaInesperada, ler_estatisticas, ler_financas
+from tenerife_leitor.estatisticas import EstruturaInesperada, ler_estatisticas, ler_financas, ler_proximos_jogos
 
 
 def ler(payload, dbs, clube=CLUBE):
@@ -43,7 +43,7 @@ def test_partidas_com_tipo_mando_adversario_e_atuacoes():
     assert (saida.avisos, saida.nao_lidos) == ((), [])
     amistoso, liga, copa = saida.partidas
     assert amistoso["tipo"] == "amistoso"
-    assert (amistoso["competicao"], amistoso["competicaoNome"]) == ("CRTR", None)
+    assert (amistoso["competicao"], amistoso["competicaoNome"]) == ("CRTR", "Torneio de pré-temporada")
     assert (amistoso["mando"], amistoso["adversarioId"], amistoso["golsPro"], amistoso["golsContra"]) == (
         "fora", TERCEIRO, 3, 0)
     assert liga == {
@@ -413,3 +413,18 @@ def test_save_jogado_real():
     for clube, linha in esperado["empatados"].items():
         assert tabela[clube][1:] == linha, clube
     assert sorted(tabela[clube][0] for clube in esperado["empatados"]) == esperado["posicoesDosEmpatados"]
+
+
+def test_proximos_jogos():
+    payload, _ = montar([
+        partida(20260815, placar=(1, 0)), partida(20260822, casa=1, fora=0, estado=0, rodada=0),
+        partida(20260819, fase=FASE_COPA, casa=3, fora=4, estado=0, rodada=2),
+        partida(20260829, casa=1, fora=2, estado=0), partida(20260810, estado=0),      # de outros e já vencido
+        partida(20260830, casa=0, fora=0xFFFF, estado=0)], {})                         # sem adversário definido
+
+    jogos = ler_proximos_jogos(payload, CLUBE, NOMES, "2026-08-16")
+
+    assert [(x["data"], x["tipo"], x["rodada"], x["mando"], x["adversarioId"]) for x in jogos] == [
+        ("2026-08-19", "copa", 2, "casa", RIVAL), ("2026-08-22", "liga", None, "fora", RIVAL)]
+    assert jogos[1]["competicaoNome"] == "LaLiga Hypermotion"
+    assert jogos[1]["adversario"] == "Rival Inventado"

@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react'
 import { FORMACOES, type DadosJogador, type Formacao } from '../../dados/modelos'
 import { atuaNaPosicao } from '../../dominio/diretor'
+import { diaComAno } from '../../dominio/datas'
+import type { Lesionados } from '../../dominio/disponiveis'
 import { encaixeMedio, nomeDaVaga, type LugarOcupado } from '../../dominio/escalacao'
 import { Botao } from '../../ui/Botao'
 import { Campo } from '../../ui/Campo'
@@ -19,6 +21,9 @@ interface Propriedades {
   aoTrocarFormacao: (formacao: Formacao) => void
   /** Sem ela, não há vaga a preencher. */
   aoPreencher?: () => void
+  rotuloPreencher: string
+  lesionados: Lesionados
+  hoje: string
   /** Recebe o foco quando o botão de preencher some. */
   tituloRef?: Ref<HTMLHeadingElement>
 }
@@ -32,7 +37,8 @@ const opcoes = (n: number) => (n === 1 ? '1 opção' : `${n} opções`)
 export function CampoTatico(p: Propriedades) {
   const id = useId()
   const lugarDe = (chave: string) => p.ocupados.find((l) => l.vaga.chave === chave)!
-  const quantos = (l: LugarOcupado) => p.elenco.filter((j) => atuaNaPosicao(j, l.vaga.posicao)).length
+  const quantos = (l: LugarOcupado) => p.elenco.filter((j) => !p.lesionados.has(j.id) && atuaNaPosicao(j, l.vaga.posicao)).length
+  const lesaoDe = (l: LugarOcupado) => (l.titular ? p.lesionados.get(l.titular.id) : undefined)
   const { media, conhecidos } = encaixeMedio(p.ocupados)
   const nomes = useMemo(() => nomesCurtos(p.elenco), [p.elenco])
 
@@ -64,7 +70,7 @@ export function CampoTatico(p: Propriedades) {
           </p>
         </div>
         <div className="acoes">
-          {p.aoPreencher && <Botao onClick={p.aoPreencher}>Preencher vagas</Botao>}
+          {p.aoPreencher && <Botao onClick={p.aoPreencher}>{p.rotuloPreencher}</Botao>}
           <span className="trocar-formacao">
             <label htmlFor={id}>Trocar formação</label>
             <select
@@ -87,14 +93,14 @@ export function CampoTatico(p: Propriedades) {
         titulo={(posicao) => {
           const l = lugarDe(posicao.chave)
           const encaixe = l.titular ? `, encaixe ${l.nota === null ? 'não informado' : umaCasa(l.nota)}` : ''
-          return `${nomeDaVaga(posicao)}: ${l.titular ? nomeDe(l.titular) : 'vaga'}${encaixe}, ${opcoes(quantos(l))}`
+          return `${nomeDaVaga(posicao)}: ${l.titular ? nomeDe(l.titular) : 'vaga'}${encaixe}${lesaoDe(l) ? `, lesionado até ${diaComAno(lesaoDe(l)!.retorno, p.hoje)}` : ''}, ${opcoes(quantos(l))}`
         }}
         // Sem número no save, a camisa mostra o overall.
         numero={(posicao) => {
           const { titular } = lugarDe(posicao.chave)
           return titular ? (p.numeros.get(titular.id) ?? titular.overall) : null
         }}
-        atencao={(posicao) => p.atencao !== undefined && lugarDe(posicao.chave).titular?.id === p.atencao}
+        atencao={(posicao) => lesaoDe(lugarDe(posicao.chave)) !== undefined || p.atencao !== undefined && lugarDe(posicao.chave).titular?.id === p.atencao}
         conteudo={(posicao) => {
           const { titular } = lugarDe(posicao.chave)
           return titular ? nomes.get(titular.id) : <span className="vaga">vaga</span>
@@ -103,9 +109,12 @@ export function CampoTatico(p: Propriedades) {
           const l = lugarDe(posicao.chave)
           return (
             <>
-              {l.titular && (l.nota === null
+              {l.titular && !lesaoDe(l) && (l.nota === null
                 ? <><span aria-hidden="true">?</span><span className="so-leitor">encaixe não informado</span></>
                 : umaCasa(l.nota))}
+              {lesaoDe(l) && (
+                <><span aria-hidden="true">fora</span><span className="so-leitor">lesionado até {diaComAno(lesaoDe(l)!.retorno, p.hoje)}</span></>
+              )}
               <span className="quantas-opcoes">{opcoes(quantos(l))}</span>
             </>
           )

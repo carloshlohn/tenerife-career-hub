@@ -5,6 +5,7 @@ import {
 } from '../../dados/modelos'
 import { obterMoeda, obterPesos } from '../../dados/preferencias'
 import { emTransacao, repos } from '../../dados/repositorios'
+import { lesionadosEm, type Lesionados } from '../../dominio/disponiveis'
 import { temporadaMostrada } from '../../dominio/temporada'
 
 const INICIO_DA_CARREIRA = '2026-07-01'
@@ -24,6 +25,8 @@ export interface DadosDoElenco {
   temporadaId: string
   /** Jogos do Tenerife na última tabela de cada temporada. */
   jogosNaTabela: Record<string, number>
+  /** Quem o último save dá como machucado, por `jogadorId`. */
+  lesionados: Lesionados
 }
 
 const porCriacao = (a: { criadoEm: string }, b: { criadoEm: string }) => a.criadoEm.localeCompare(b.criadoEm)
@@ -41,9 +44,10 @@ export async function carregarElenco(): Promise<DadosDoElenco> {
     const linha = tabela.linhas.find((l) => l.clubeId === TENERIFE)
     if (linha) jogosNaTabela[tabela.temporadaId] = linha.jogos
   }
+  const hoje = ultima?.dataCarreira ?? INICIO_DA_CARREIRA
   return {
-    jogadores, fotos, partidas, importacoes, temporadas, taticas, pesos, moeda, jogosNaTabela,
-    hoje: ultima?.dataCarreira ?? INICIO_DA_CARREIRA,
+    jogadores, fotos, partidas, importacoes, temporadas, taticas, pesos, moeda, jogosNaTabela, hoje,
+    lesionados: lesionadosEm(importacoes, hoje),
     temporadaId: temporadaMostrada(temporadas)?.id ?? ultima?.temporadaId ?? partidas.at(-1)?.temporadaId ?? '',
   }
 }

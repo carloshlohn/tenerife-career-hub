@@ -26,6 +26,9 @@ function agrupar<T, C>(itens: T[], por: (item: T) => C): Map<C, T[]> {
 }
 const media = (valores: number[]) => (valores.length > 0 ? soma(valores) / valores.length : null)
 
+/** Se em algum jogo pode faltar o que alguém fez: tudo o que sai das atuações fica parcial. */
+export const faltaAtuacao = (jogos: Partida[]) => jogos.some((j) => !j.atuacoesCompletas || j.atuacoes.length === 0)
+
 export interface NumerosDoJogador extends Numeros {
   jogadorId: number
   participacoes: number
@@ -64,6 +67,8 @@ export interface Destaques {
   artilheiros: Destaque | null
   garcons: Destaque | null
   melhorNota: Destaque | null
+  /** Alguém tem nota, mesmo sem chegar ao mínimo de jogos. */
+  temNotas: boolean
   /** Quantos jogos a maior nota média exige. */
   minimoDeJogos: number
   maisMinutos: Destaque | null
@@ -82,6 +87,7 @@ export function destaques(jogos: Jogado[]): Destaques {
     artilheiros: maior((n) => n.gols),
     garcons: maior((n) => n.assistencias),
     melhorNota: maior((n) => (n.jogos >= minimoDeJogos ? n.nota : null)),
+    temNotas: numeros.some(([, n]) => n.nota !== null),
     minimoDeJogos,
     maisMinutos: maior((n) => n.minutos),
   }

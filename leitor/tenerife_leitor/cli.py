@@ -23,7 +23,7 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--save", type=Path, help="save a ler (padrão: o mais novo do CD Tenerife)")
     parser.add_argument("--csv", type=Path, help="CSV com os nomes dos jogadores que o jogo não der")
     parser.add_argument("--pasta-jogo", type=Path, help="pasta onde o FC 27 está instalado")
-    parser.add_argument("--saida", type=Path, help="pasta do arquivo gerado (padrão: Downloads)")
+    parser.add_argument("--saida", type=Path, help="pasta do arquivo gerado (padrão: Downloads/Tenerife Career Hub)")
     return parser.parse_args(argv)
 
 
@@ -35,7 +35,8 @@ def _conferir_saida(saida: Path, proibidas: list[Path | None]) -> None:
 def _executar(opcoes: argparse.Namespace) -> None:
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     pasta_saves = local / "EA SPORTS FC 27" / "settings"
-    saida = opcoes.saida or Path.home() / "Downloads"
+    # Pasta própria: o navegador não deixa o site acompanhar a pasta Downloads inteira.
+    saida = opcoes.saida or Path.home() / "Downloads" / "Tenerife Career Hub"
     for informado in (opcoes.save, opcoes.csv):
         if informado is not None and not informado.is_file():
             raise ValueError(f"Arquivo não encontrado: {informado}")

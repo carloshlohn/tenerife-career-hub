@@ -112,8 +112,13 @@ describe('lerArquivo', () => {
   })
 
   test.each(Object.entries(LIMITES))('lista %s acima do limite dá formato', async (lista, limite) => {
-    const dados = gerarCarreiraFicticia({ incompleta: true })
-    const itens: unknown[] = dados[lista as keyof typeof LIMITES]
+    const daVenda = { id: 1, tipo: 'venda' as const, clubeId: 2, clube: null, valor: 3, data: '2026-07-02' }
+    const dados = gerarCarreiraFicticia({ incompleta: true, ajustar: (r) => Object.assign(r, {
+      proximosJogos: [{ data: '2026-11-01', competicao: 'C54', competicaoNome: null, tipo: 'liga', rodada: null, mando: 'casa', adversarioId: 2, adversario: null }],
+      lesoes: [{ id: 1, inicio: null, retorno: '2026-11-01' }],
+      propostas: [{ ...daVenda, estado: null }], negocios: [{ ...daVenda, salarioNovo: null }],
+    }) })
+    const itens: unknown[] = dados[lista as keyof typeof LIMITES]!
     const repetir = (tamanho: number) => Array.from({ length: tamanho }, (_, i) => itens[i % itens.length])
     // Itens inválidos: o limite tem de barrar antes de olhar um por um.
     const grande = { ...dados, [lista]: new Array(limite + 1).fill(0) }

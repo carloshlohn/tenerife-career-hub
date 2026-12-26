@@ -235,11 +235,11 @@ async function removerAcontecimentos(refs: ReadonlySet<string>) {
   await repos.acontecimentos.remover([...ids])
 }
 
-/** Completa ou corrige um registro: valor, salário, clube e justificativa. */
-export function mudarTransferencia(t: Transferencia): Promise<void> {
+/** Completa ou corrige um registro: valor, salário, clube e justificativa. `quem` é 'importada' quando o save o completa. */
+export function mudarTransferencia(t: Transferencia, quem: 'manual' | 'importada' = 'manual'): Promise<void> {
   return emTransacao(async () => {
     const { regras, atuais, novos } = await conferirMudanca(t)
-    await abrirTemporada(t.temporadaId, t.data, 'manual')
+    await abrirTemporada(t.temporadaId, t.data, quem)
     const marcado = await comMarcaDaVerba(t)
     await repos.transferencias.salvar(marcado)
     const lancamento = lancamentoDe(t)
@@ -270,8 +270,10 @@ export function ligarTransferencia(id: string, proposta: Transferencia, opcoes: 
     const antes = await repos.transferencias.obter(id)
     if (!antes) throw new ErroTemporada('Este registro não existe mais. Recarregue a página.')
     const { jogadorId, jogadorChave, nome } = proposta
+    const recebeValor = antes.valor === null && proposta.valor !== null && antes.tipo === proposta.tipo
     const depois: Transferencia = {
       ...antes, jogadorId, jogadorChave, nome, clube: antes.clube ?? proposta.clube, salario: antes.salario ?? proposta.salario,
+      ...(recebeValor && { valor: proposta.valor, naVerbaDoSave: true }),
     }
     await repos.transferencias.salvar(depois)
     const lancamento = lancamentoDe(depois)
@@ -282,6 +284,7 @@ export function ligarTransferencia(id: string, proposta: Transferencia, opcoes: 
     const regras: RegraAlerta[] = [
       ...(antes.jogadorChave === jogadorChave ? [] : DO_JOGADOR),
       ...(antes.salario === depois.salario ? [] : ['salario' as const]),
+      ...(recebeValor ? ['saldo' as const] : []),
     ]
     const atuais = new Set((await repos.alertas.listar()).map((a) => a.id))
     const novos = (await alertasDaTransferencia(depois, opcoes)).filter((a) => regras.includes(a.regra) && !atuais.has(a.id))

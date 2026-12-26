@@ -55,8 +55,8 @@ afterEach(() => {
 test('exporta todos os repositórios menos a base, com a versão', async () => {
   await gravarTudo()
   const json = await conteudo(await exportar())
-  expect(VERSAO_ESQUEMA).toBe(2)
-  expect(json).toMatchObject({ formato: 'tenerife-backup', versao: 2 })
+  expect(VERSAO_ESQUEMA).toBe(3)
+  expect(json).toMatchObject({ formato: 'tenerife-backup', versao: 3 })
   expect(Object.keys(json.dados).sort()).toEqual(Object.keys(repos).filter((n) => n !== 'base').sort())
   for (const lista of Object.values(json.dados)) expect((lista as unknown[]).length).toBeGreaterThan(0)
 })
@@ -98,7 +98,7 @@ test('restaurar substitui tudo, mantém a base e guarda uma cópia do que havia'
 
 describe('arquivo recusado não muda o banco', () => {
   const casos: [string, (json: any) => unknown, ErroBackup['codigo']][] = [
-    ['versão mais nova', (j) => ({ ...j, versao: 3, dados: { outra: 'forma' } }), 'versao'],
+    ['versão mais nova', (j) => ({ ...j, versao: 4, dados: { outra: 'forma' } }), 'versao'],
     ['outro formato', (j) => ({ ...j, formato: 'outro' }), 'formato'],
     ['texto que não é JSON', () => 'isto não é JSON', 'formato'],
     ['sem uma das listas', (j) => (delete j.dados.metas, j), 'invalido'],
@@ -243,7 +243,7 @@ describe('cópias de antes da restauração', () => {
 describe('formato', () => {
   // Se este teste quebrar, o formato do backup mudou: suba VERSAO_ESQUEMA, trate a versão anterior
   // na leitura e acrescente aqui o resumo novo. Não troque o resumo de uma versão já publicada.
-  const RESUMOS: Record<number, string> = { 1: 'd1c7a87b0e5336f1', 2: '7ea4de86470e5428' }
+  const RESUMOS: Record<number, string> = { 1: 'd1c7a87b0e5336f1', 2: '7ea4de86470e5428', 3: 'a53d8a4ca4cf9559' }
 
   test('não muda sem subir a versão', async () => {
     const bytes = new TextEncoder().encode(formatoDoBackup())
@@ -261,6 +261,14 @@ describe('formato', () => {
       expect(gravado[nome], nome).toEqual(lista)
     }
   })
+})
+
+test('um arquivo da versão 2, sem o que o save traz a mais, restaura igual', async () => {
+  const v1 = JSON.parse(arquivoV1) as { versao: number; dados: { jogadores: object[] } }
+  const v2 = { ...v1, versao: 2, dados: { ...v1.dados, jogadores: v1.dados.jogadores.map((j) => ({ ...j, apelidos: ['Antigo'] })) } }
+  await restaurar(arquivoDe(JSON.stringify(v2)))
+  const gravado = await fotografia()
+  for (const [nome, lista] of Object.entries(v2.dados)) expect(gravado[nome], nome).toEqual(lista)
 })
 
 test('conta as partidas registradas desde o último backup, sem rascunhos', async () => {

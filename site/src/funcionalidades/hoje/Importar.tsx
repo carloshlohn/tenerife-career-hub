@@ -8,11 +8,13 @@ import { repos } from '../../dados/repositorios'
 import { useRepo } from '../../dados/useRepo'
 import { aplicar, prepararPrevia, ultimaImportacao } from '../../importadores/aplicar'
 import type { Escolhas, Previa as Dados } from '../../importadores/comparar'
+import { useAtenderImportacao } from '../../estrutura/importacao'
 import { lerArquivo } from '../../importadores/lerArquivo'
 import { Botao } from '../../ui/Botao'
 import { Painel } from '../../ui/Painel'
 import { baixar, comSegundos as quando, mensagemDe } from './Backup'
 import './Importar.css'
+import { EscolhaDaPasta } from './PastaDoSave'
 import { dataCurta, Previa } from './Previa'
 
 const COPIA: Record<CopiaNaPasta, string> = {
@@ -79,6 +81,14 @@ export function Importar({ aoImportar }: Propriedades = {}) {
         corrigidos: new Map(jogadores.flatMap((j) => (j.nomeCorrigido ? [[j.id, j.nomeCorrigido] as const] : []))),
       })
     })
+
+  const secao = useRef<HTMLDivElement>(null)
+  useAtenderImportacao((arquivo) => {
+    // O resultado aparece aqui, no pé da página.
+    secao.current?.scrollIntoView?.({ block: 'center' })
+    if (arquivo) void ler(arquivo)
+    else seletor.current?.click()
+  })
 
   const confirmar = ({ previa }: Aberta) =>
     executar('gravando', async () => {
@@ -149,7 +159,7 @@ export function Importar({ aoImportar }: Propriedades = {}) {
   )
 
   return (
-    <div className={arrastando ? 'importar importar-soltar' : 'importar'}>
+    <div ref={secao} className={arrastando ? 'importar importar-soltar' : 'importar'}>
       {ultima && <p>Última importação: carreira em {dataCurta(ultima.dataCarreira)}.</p>}
       {ultima === null && (
         <p>
@@ -177,6 +187,7 @@ export function Importar({ aoImportar }: Propriedades = {}) {
         ))}
         <input ref={seletor} type="file" accept=".gz" aria-label="Arquivo do save" hidden onChange={escolher} />
       </div>
+      <EscolhaDaPasta />
       <p role="status">{situacao === 'lendo' ? 'Lendo o arquivo…' : aviso}</p>
       {alertas > 0 && (
         <p>

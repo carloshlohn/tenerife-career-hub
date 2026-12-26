@@ -1,12 +1,16 @@
 // Dinheiro da temporada: a verba do último save, o que veio depois, a folha e os lançamentos.
 import { useState, type FormEvent } from 'react'
-import { novoRegistro, type Lancamento, type Temporada } from '../../dados/modelos'
+import type { Contas } from '../../contrato/arquivoSave'
+import { novoRegistro, type Lancamento, type Moeda, type Temporada } from '../../dados/modelos'
 import { obterMoeda } from '../../dados/preferencias'
 import { repos } from '../../dados/repositorios'
 import { lerFontesDaVerba, removerLancamento, salvarLancamento } from '../../dados/transferencias'
 import { useRepo } from '../../dados/useRepo'
+import { nomeDaCategoria, resumirContas, type LinhaDeConta } from '../../dominio/contas'
 import { diaEMes } from '../../dominio/datas'
 import { emDinheiro, resumoFinanceiro, verbaDaTemporada } from '../../dominio/financas'
+import { PRIMEIRA_TEMPORADA } from '../../dominio/temporada'
+import { BotaoImportar } from '../../estrutura/importacao'
 import { Botao } from '../../ui/Botao'
 import { formatarDinheiro } from '../../ui/dinheiro'
 import '../mercado/mercado.css'
@@ -46,6 +50,7 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
     [save.verba, save.verbaInicial, save.verbaSalarial].includes(undefined)
   const doMercado = lancamentos.filter((l) => l.tipo !== 'outro')
 
+  const comContas = daqui(fontes.importacoes).filter((i) => i.contas != null).sort((a, b) => a.dataCarreira.localeCompare(b.dataCarreira) || a.criadoEm.localeCompare(b.criadoEm)).at(-1)
   const { saldoMercado, folha } = resumoFinanceiro(lancamentos, elenco)
   const semSalario = elenco.filter((j) => j.salario === null).length
 
@@ -96,7 +101,8 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
       )}
       {faltaReimportar && (
         <p className="aviso">
-          <span>Importe o save outra vez para trazer a verba que falta aqui. <a href="#/hoje">Importar em Hoje</a></span>
+          <span>Importe o save outra vez para trazer a verba que falta aqui.</span>
+          <BotaoImportar tipo="comum" />
         </p>
       )}
       {atual && save?.verbaSalarial != null && (
@@ -106,7 +112,7 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
       )}
       {semValor.length > 0 && (
         <p className="aviso">
-          <span>Há compra ou venda sem valor. <a href="#/mercado/negociacoes">Informar em Negociações</a></span>
+          <span>Há compra ou venda cujo valor o save não informou. <a href="#/mercado/negociacoes">Ver em Negociações</a></span>
         </p>
       )}
       {atual && semSalario > 0 && elenco.length > semSalario && (
@@ -140,9 +146,58 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
           ))}
         </ul>
       )}
+      {comContas?.contas && <ContasDoClube contas={comContas.contas} hoje={comContas.dataCarreira} moeda={moeda} primeira={temporada.inicio === PRIMEIRA_TEMPORADA} />}
       {falha && <p className="falha" role="alert">{falha}</p>}
       {!temporada.encerrada && <NovoLancamento temporada={temporada} hoje={save?.dataCarreira ?? temporada.inicio} moeda={moeda} />}
     </div>
+  )
+}
+
+/** Receitas e despesas como o save as soma, e os últimos lançamentos. Conta à parte da verba. */
+function ContasDoClube({ contas, hoje, moeda, primeira }: { contas: Contas; hoje: string; moeda: Moeda; primeira: boolean }) {
+  const resumo = resumirContas(contas)
+  const movimentos = [...contas.movimentos].reverse()
+  if (movimentos.length === 0 && (!resumo || resumo.receitas.length + resumo.despesas.length === 0 && resumo.semTipo === 0)) return null
+  const lado = (titulo: string, linhas: LinhaDeConta[]) => linhas.length > 0 && (
+    <div>
+      <h4>{titulo}</h4>
+      <dl>
+        {linhas.map((l) => <div key={l.nome}><dt>{l.nome}</dt><dd>{formatarDinheiro(l.valor, moeda)}</dd></div>)}
+      </dl>
+    </div>
+  )
+  return (
+    <section className="contas" aria-label="Contas do clube">
+      <h3>Contas do clube</h3>
+      <p className="temporada-nota">
+        Do save de {diaEMes(hoje)}. São as contas do clube e não são a verba de transferências: uma não explica a outra.
+        {!primeira && ' O save não diz desde quando soma.'}
+      </p>
+      {resumo ? (
+        <>
+          <div className="contas-lados">{lado('Receitas', resumo.receitas)}{lado('Despesas', resumo.despesas)}</div>
+          {resumo.semTipo > 0 && (
+            <p className="temporada-nota">O save ainda traz {formatarDinheiro(resumo.semTipo, moeda)} sem dizer se entrou ou saiu.</p>
+          )}
+        </>
+      ) : <p className="ausente">Os totais deste save não puderam ser lidos.</p>}
+      {movimentos.length > 0 && (
+        <details>
+          <summary>Ver {movimentos.length === 1 ? 'o movimento' : `os ${movimentos.length} ${contas.movimentosCompletos ? 'movimentos' : 'últimos movimentos'}`}</summary>
+          <ul className="lancamentos">
+            {movimentos.map((m, i) => (
+              <li key={i}>
+                <span>
+                  {nomeDaCategoria(m.categoria)}
+                  <small>{m.tipo === 'receita' ? 'Receita' : 'Despesa'}, {m.data ? diaEMes(m.data) : 'sem data no save'}</small>
+                </span>
+                <b>{formatarDinheiro(m.tipo === 'receita' ? m.valor : -m.valor, moeda)}</b>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   )
 }
 

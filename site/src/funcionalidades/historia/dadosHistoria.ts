@@ -4,6 +4,7 @@ import type { Acontecimento, Alerta, Moeda, Partida, Temporada, Texto } from '..
 import { emTransacao, repos } from '../../dados/repositorios'
 import { jogosEncerrados, jogosSemPlacar, ultimaTabela, type Jogado } from '../../dominio/mar'
 import { emOrdem, escreverPendentes, estaDesatualizado, gerarTexto } from '../../dominio/narrativa'
+import { dataDosJogos, proximosJogos, type Marcado } from '../../dominio/proximos'
 import { temporadaMostrada } from '../../dominio/temporada'
 
 export interface Entrada {
@@ -21,6 +22,8 @@ export interface DadosDaHistoria {
   liga: Jogado[]
   /** Jogos da liga que a tabela conta e não têm placar aqui. */
   semPlacar: number
+  /** Os da liga que o save marca. */
+  proximos: Marcado[]
   partidas: Partida[]
   temporadas: Temporada[]
   alertas: Alerta[]
@@ -30,8 +33,8 @@ export interface DadosDaHistoria {
 }
 
 export async function carregarHistoria(): Promise<DadosDaHistoria> {
-  const [{ vivos, textos, partidas, temporadas, alertas, nomes, moeda, contextoDe }, classificacoes] = await Promise.all([
-    lerCronica(), repos.classificacoes.listar(),
+  const [{ vivos, textos, partidas, temporadas, alertas, nomes, moeda, contextoDe }, classificacoes, importacoes] = await Promise.all([
+    lerCronica(), repos.classificacoes.listar(), repos.importacoes.listar(),
   ])
   const porAcontecimento = new Map(textos.map((t) => [t.acontecimentoId, t]))
   const cronica = [...vivos].sort(emOrdem).reverse().flatMap((acontecimento) => {
@@ -46,6 +49,7 @@ export async function carregarHistoria(): Promise<DadosDaHistoria> {
     faltaEscrever: escreverPendentes(vivos, textos, contextoDe).length > 0,
     liga,
     semPlacar: atual ? jogosSemPlacar(liga, ultimaTabela(classificacoes, atual.id)) : 0,
+    proximos: atual ? proximosJogos(importacoes, partidas, atual, dataDosJogos(importacoes, partidas)).filter((j) => j.tipo === 'liga') : [],
     partidas,
     temporadas,
     alertas,

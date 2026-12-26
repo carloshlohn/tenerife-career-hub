@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEve
 import { notaDoJogo } from '../../dominio/estatisticasDoTime'
 import type { Jogado } from '../../dominio/mar'
 import { dataCurta, umaCasa } from '../elenco/dadosElenco'
+import { Parcial } from './partes'
 
 const ESQUERDA = 26
 const DIREITA = 8
@@ -64,9 +65,10 @@ export function GraficoJogos({ jogos }: { jogos: Jogado[] }) {
 
   // Só as datas que cabem, sem encostar uma na outra.
   const cadaData = Math.ceil(64 / passo)
+  const incompleto = (j: Jogado) => !j.atuacoesCompletas && j.atuacoes.length > 0
   const lido = (i: number) => {
     const j = jogos[i]!
-    return `${quando(j)}, ${onde(j)}: Tenerife ${j.golsPro}, adversário ${j.golsContra}, nota ${notas[i] === null ? 'não informada' : umaCasa(notas[i]!)}`
+    return `${quando(j)}, ${onde(j)}: Tenerife ${j.golsPro}, adversário ${j.golsContra}, nota ${notas[i] === null ? 'não informada' : umaCasa(notas[i]!)}${notas[i] !== null && incompleto(j) ? ', parcial' : ''}`
   }
 
   function apontar(evento: PointerEvent<SVGSVGElement>) {
@@ -152,7 +154,7 @@ export function GraficoJogos({ jogos }: { jogos: Jogado[] }) {
             <span>{onde(jogos[indice]!)}</span>
             <span style={comCor(1)}><i /><strong>{jogos[indice]!.golsPro}</strong> Tenerife</span>
             <span style={comCor(2)}><i /><strong>{jogos[indice]!.golsContra}</strong> adversário</span>
-            <span>nota <strong>{notas[indice] === null ? 'não informada' : umaCasa(notas[indice]!)}</strong></span>
+            <span>nota <strong>{notas[indice] === null ? 'não informada' : umaCasa(notas[indice]!)}</strong>{notas[indice] !== null && incompleto(jogos[indice]!) && ' parcial'}</span>
           </div>
         )}
       </div>
@@ -164,7 +166,7 @@ export function GraficoJogos({ jogos }: { jogos: Jogado[] }) {
             {jogos.map((j, i) => (
               <tr key={j.id}>
                 <th scope="row"><a href={`#/temporada/jogo/${j.id}`}>{j.adversario}</a></th>
-                <td>{quando(j)}</td><td>{j.golsPro}–{j.golsContra}</td><td>{notas[i] === null ? <span className="ausente">não informada</span> : umaCasa(notas[i]!)}</td>
+                <td>{quando(j)}</td><td>{j.golsPro}–{j.golsContra}</td><td>{notas[i] === null ? <span className="ausente">não informada</span> : <Parcial se={incompleto(j)}>{umaCasa(notas[i]!)}</Parcial>}</td>
               </tr>
             ))}
           </tbody>

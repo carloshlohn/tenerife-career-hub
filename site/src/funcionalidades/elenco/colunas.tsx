@@ -2,6 +2,7 @@
 import type { Moeda } from '../../dados/modelos'
 import { formatarDinheiro } from '../../ui/dinheiro'
 import type { Coluna } from '../../ui/Tabela'
+import { diaComAno, diaCurto } from '../../dominio/datas'
 import { umaCasa } from './dadosElenco'
 
 export interface Linha {
@@ -21,9 +22,23 @@ export interface Linha {
   diferenca: number | null
   poucosDados: boolean
   titular: boolean
+  /** Data de volta de quem está lesionado. */
+  retorno: string | null
+  hoje: string
 }
 
-const NOME: Coluna<Linha> = { chave: 'nome', titulo: 'Jogador', valor: (l) => l.nome, largura: 154 }
+const NOME: Coluna<Linha> = {
+  chave: 'nome', titulo: 'Jogador', valor: (l) => l.nome, largura: 154,
+  celula: (l) => l.retorno === null ? l.nome : (
+    <>
+      {l.nome}{' '}
+      <small className="lesionado">
+        <span aria-hidden="true">Fora até {diaCurto(l.retorno, l.hoje)}</span>
+        <span className="so-leitor">Lesionado até {diaComAno(l.retorno, l.hoje)}</span>
+      </small>
+    </>
+  ),
+}
 const POSICOES: Coluna<Linha> = { chave: 'posicao', titulo: 'Posição', valor: (l) => l.posicoes, largura: 84 }
 const IDADE: Coluna<Linha> = { chave: 'idade', titulo: 'Idade', valor: (l) => l.idade, numerica: true, largura: 62 }
 const OVERALL: Coluna<Linha> = {

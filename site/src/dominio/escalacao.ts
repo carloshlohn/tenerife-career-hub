@@ -1,6 +1,6 @@
 // Quem ocupa cada lugar do campo: trocar, preencher vagas e passar o time de uma formação para outra.
 import type { DadosJogador, Formacao, Tatica, Titulares } from '../dados/modelos'
-import { atuaNaPosicao } from './diretor'
+import { atuaNaPosicao, type Vaga } from './diretor'
 import { encaixe } from './encaixe'
 import { FORMACOES, POSICAO, type PosicaoNoCampo } from './formacoes'
 import { funcaoDe, PERFIS } from './perfis'
@@ -21,7 +21,7 @@ const ehGoleiro = (j: DadosJogador) => j.posicoes.includes('GK')
  * menos candidatos. Com `improvisar`, quem sobra ocupa o que sobrou, menos no gol.
  */
 export function preencherVagas(
-  vagas: PosicaoNoCampo[],
+  vagas: Vaga[],
   titulares: Titulares,
   candidatos: DadosJogador[],
   pesos = PERFIS,
@@ -30,7 +30,7 @@ export function preencherVagas(
   const novo: Titulares = {}
   for (const { chave } of vagas) novo[chave] = titulares[chave] ?? null
   const usados = new Set(Object.values(novo))
-  const etapa = (serve: (j: DadosJogador, vaga: PosicaoNoCampo) => boolean) => {
+  const etapa = (serve: (j: DadosJogador, vaga: Vaga) => boolean) => {
     const abertas = vagas
       .filter((v) => novo[v.chave] === null)
       .map((vaga) => ({ vaga, quantos: candidatos.filter((j) => serve(j, vaga)).length }))

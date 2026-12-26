@@ -39,8 +39,15 @@ from typing import Any, NamedTuple
 
 from .vendor.fc27_db import find_table
 
-# Só códigos conferidos: C54 é a liga do Tenerife no save; C16 e C232 aparecem nas telas do jogo.
-NOMES_COMPETICOES = {"C16": "Ligue 1", "C54": "LaLiga Hypermotion", "C232": "UEFA Super Cup"}
+# Só códigos conferidos: C16 e C232 nas telas do jogo; os demais pela árvore de competições do save
+# (país ou confederação, fases e times participantes).
+NOMES_COMPETICOES = {
+    "C16": "Ligue 1", "C53": "LaLiga", "C54": "LaLiga Hypermotion", "C204": "Coupe de France",
+    "C208": "Copa del Rey", "C223": "UEFA Champions League", "C225": "Supercopa de España",
+    "C232": "UEFA Super Cup", "C233": "Trophée des Champions", "C354": "Playoff de acesso à LaLiga",
+}
+TORNEIOS = {"cm_pst_champions_trophy": "Torneio Champions"}     # nome conferido na tela do jogo
+NOME_DE_TORNEIO = "Torneio de pré-temporada"
 
 ESTADO_POR_JOGAR = 0
 ESTADOS_ENCERRADOS = (1, 2)      # 2 foi visto em jogo decidido na prorrogação
@@ -200,14 +207,18 @@ def _linhas_da_classificacao(p: bytes, inicio: int) -> list[_Linha]:
     return linhas
 
 
+def _registros_de_partidas(p: bytes, inicio: int) -> list[int]:
+    return _tabela_encadeada(p, inicio, 22, "partidas",
+                             lambda k: 20200101 < _ler("<I", p, k + 6)[0] < 20991231)
+
+
 def _jogos_do_clube(p: bytes, inicio: int, arvore: Mapping[int, _No], linhas: Sequence[_Linha],
                     clube: int) -> tuple[list[_Jogo], set[str]]:
     """Partidas já jogadas do clube (encerradas ou em estado desconhecido), em ordem de data.
 
     Devolve também as datas de jogos ilegíveis que não dá para saber se são do clube.
     """
-    registros = _tabela_encadeada(p, inicio, 22, "partidas",
-                                  lambda k: 20200101 < _ler("<I", p, k + 6)[0] < 20991231)
+    registros = _registros_de_partidas(p, inicio)
     jogos = []
     sem_dono: set[str] = set()
     for posicao in registros:
@@ -412,6 +423,12 @@ def _tipo(competicao: int, liga: int, arvore: Mapping[int, _No]) -> str:
     return "amistoso" if no.codigo == "CRTR" or no.nome.startswith("cm_pst_") else "copa"
 
 
+def _nome_da_competicao(no: _No) -> str | None:
+    if no.nome.startswith("cm_pst_"):       # todos os torneios usam o mesmo código
+        return TORNEIOS.get(no.nome, NOME_DE_TORNEIO)
+    return NOMES_COMPETICOES.get(no.codigo)
+
+
 def _nao_lidos(jogos: Sequence[_Jogo], sem_dono: set[str], liga: int,
                arvore: Mapping[int, _No]) -> list[dict[str, Any]]:
     """`jogos` que não serão exportados, com os ilegíveis que podem ser do clube (tipo desconhecido)."""
@@ -450,7 +467,7 @@ def ler_estatisticas(payload: bytes, dbs: Sequence[Mapping[str, Any]], clube_id:
             "chave": f"{jogo.data}:{no.codigo}:{adversario}",
             "data": jogo.data,
             "competicao": no.codigo,
-            "competicaoNome": NOMES_COMPETICOES.get(no.codigo),
+            "competicaoNome": _nome_da_competicao(no),
             "tipo": _tipo(jogo.competicao, liga, arvore),
             "rodada": jogo.rodada or None,
             "mando": "casa" if em_casa else "fora",
@@ -465,6 +482,40 @@ def ler_estatisticas(payload: bytes, dbs: Sequence[Mapping[str, Any]], clube_id:
     return Estatisticas(partidas, _classificacao(linhas, grupo, nomes_clubes), lidas.incompletos,
                         _nao_lidos([x for x in jogos if not x.encerrado], sem_dono, liga, arvore),
                         tuple(aviso[:TAMANHO_AVISO] for aviso in lidas.avisos[:MAXIMO_AVISOS]))
+
+
+def ler_proximos_jogos(payload: bytes, clube_id: int, nomes_clubes: Mapping[int, str],
+                       data_carreira: str) -> list[dict[str, Any]]:
+    """Jogos marcados do clube, em ordem de data. Só entram os que já têm os dois times definidos."""
+    motor = _secao(payload, b"mecf")
+    arvore = _competicoes(payload, motor)
+    linhas = _linhas_da_classificacao(payload, motor)
+    _, liga = _grupo_da_liga(arvore, linhas, clube_id)
+    proximos = []
+    for posicao in _registros_de_partidas(payload, motor):
+        fase, rodada, quando, _, casa, _, _, fora, _, _, estado, _ = _ler("<HBIHHBBHBBBB", payload, posicao + 3)
+        if fase == SEM_FASE or estado != ESTADO_POR_JOGAR or max(casa, fora) >= len(linhas):
+            continue
+        mandante, visitante = linhas[casa].time, linhas[fora].time
+        if clube_id not in (mandante, visitante) or min(mandante, visitante) <= 0:
+            continue
+        data = _data(quando)
+        if data < data_carreira:
+            continue
+        competicao = _competicao_de(arvore, fase)
+        _exigir(competicao is not None and arvore[competicao].codigo, "partida sem competição")
+        em_casa = mandante == clube_id
+        adversario = visitante if em_casa else mandante
+        proximos.append({
+            "data": data, "competicao": arvore[competicao].codigo,
+            "competicaoNome": _nome_da_competicao(arvore[competicao]),
+            "tipo": _tipo(competicao, liga, arvore), "rodada": rodada or None,
+            "mando": "casa" if em_casa else "fora", "adversarioId": adversario,
+            "adversario": _nome_do_clube(nomes_clubes, adversario),
+        })
+    proximos.sort(key=lambda jogo: jogo["data"])
+    _exigir(len({jogo["data"] for jogo in proximos}) == len(proximos), "dois jogos marcados na mesma data")
+    return proximos
 
 
 def ler_financas(payload: bytes, clube_id: int) -> Financas:

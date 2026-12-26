@@ -64,7 +64,7 @@ def test_sem_opcoes_grava_em_downloads_pela_data_da_carreira(pc, tmp_path, capsy
 
     assert cli.main([]) == 0
 
-    esperado = tmp_path / "usuario" / "Downloads" / "tenerife-2026-09-14.json.gz"
+    esperado = tmp_path / "usuario" / "Downloads" / "Tenerife Career Hub" / "tenerife-2026-09-14.json.gz"
     assert arquivos_gerados(tmp_path) == [esperado]
     saida = capsys.readouterr().out
     assert "CmMgrC1" in saida and "2026-09-14" in saida

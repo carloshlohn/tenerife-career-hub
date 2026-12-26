@@ -26,12 +26,12 @@ const jogo = (id: string, mudancas: Partial<Partida> = {}): Partida => ({
 })
 const regiao = (nome: string) => within(screen.getByRole('heading', { level: 2, name: nome }).parentElement!)
 
-test('no primeiro dia, anuncia a temporada e mostra os três caminhos para começar', async () => {
-  render(<Hoje registrar={() => {}} />)
+test('no primeiro dia, anuncia a temporada e mostra os dois caminhos para começar', async () => {
+  render(<Hoje />)
   expect(await screen.findByText('2026/27')).toBeInTheDocument()
   expect(screen.getByText('1º de julho, começo da temporada')).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1, name: 'Hoje' })).toBeInTheDocument()
-  for (const nome of ['Traga o seu save', 'Ou comece à mão', 'Já tem um backup?']) expect(regiao(nome)).toBeTruthy()
+  for (const nome of ['Traga o seu save', 'Já tem um backup?']) expect(regiao(nome)).toBeTruthy()
   expect(screen.queryByText('Posição')).not.toBeInTheDocument()
 })
 
@@ -42,7 +42,7 @@ test('mostra o último placar, o próximo jogo e abre um jogo pela linha do mar'
     jogo('3', { data: '2026-08-26', adversario: 'Cumbre CF', tipo: 'copa', competicao: 'Copa Inventada', golsPro: 0, golsContra: 3 }),
     jogo('4', { data: '2026-09-05', adversario: 'UD Las Palmas', mando: 'fora', golsPro: null, golsContra: null }),
   ])
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   const ultimo = within(await screen.findByRole('region', { name: 'Último jogo' }))
   expect(ultimo.getByText('Quarta-feira, 26 de agosto, em casa, Copa Inventada')).toBeInTheDocument()
   expect(ultimo.getByText('Cumbre CF').parentElement).toHaveTextContent('Cumbre CF 3')
@@ -62,7 +62,7 @@ test('importar o primeiro save preenche a página e mantém o aviso', async () =
     [new Uint8Array(montarArquivo(gerarCarreiraFicticia({ dataCarreira: '2026-08-15', partidas: 2 })))],
     'tenerife-x.json.gz',
   )
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   await userEvent.upload(await screen.findByLabelText('Arquivo do save'), arquivo)
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Importar' }))
   expect(await screen.findByRole('heading', { name: 'Atualizar com o save' })).toBeInTheDocument()
@@ -78,7 +78,7 @@ test('quem subiu mostra a alta e leva ao jogador', async () => {
   await repos.fotos.salvar([foto('2026-07-01', 64), foto('2026-10-01', 67)])
   await repos.jogadores.salvar({ ...novoRegistro('jogo', 'importada'), id: chave, jogadorId: 5, jogador: { ...dados, overall: 67 } as never, noElenco: true, numero: null, nomeCorrigido: null } as Jogador)
   await repos.partidas.salvar(jogo('1'))
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   const link = await screen.findByRole('link', { name: 'Bento Falcão' })
   expect(link).toHaveAttribute('href', `#/elenco/${chave}`)
   expect(link.parentElement).toHaveTextContent('overall de 64para 67')
@@ -107,7 +107,7 @@ test('com a tabela, os pontos são os dela, e os jogos sem placar não viram rod
   await temporada()
   await tabela(20)
   await repos.partidas.salvar(['1', '2', '3', '4', '5'].map((id) => jogo(id, { data: `2026-09-0${id}` })))
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   await screen.findByText('15 jogos já disputados sem placar conhecido')
   expect(numero('Pontos')).toHaveTextContent('31')
   expect(numero('Posição')).toHaveTextContent('6º')
@@ -119,7 +119,7 @@ test('com a tabela, os pontos são os dela, e os jogos sem placar não viram rod
 test('com a tabela e nenhum jogo lido, mostra posição e pontos e diz o que falta', async () => {
   await temporada()
   await tabela(20)
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   expect(await screen.findByText('22 rodadas pela frente. Os jogos já disputados estão sem placar conhecido.')).toBeInTheDocument()
   expect(screen.getByText('20 jogos já disputados sem placar conhecido')).toBeInTheDocument()
   expect(numero('Pontos')).toHaveTextContent('31')
@@ -130,7 +130,7 @@ test('a tabela de antes do primeiro jogo não zera os pontos dos jogos registrad
   await temporada()
   await tabela(0, '2026-07-01')
   await repos.partidas.salvar([jogo('1', { data: '2026-08-15' })])
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   await screen.findByText('Pontos só dos jogos registrados.')
   expect(numero('Pontos')).not.toHaveTextContent('31')
   expect(numero('Posição')).not.toHaveTextContent('6º')
@@ -140,26 +140,26 @@ test('diz de quando é a tabela quando há jogo da liga depois dela', async () =
   await temporada()
   await tabela(1, '2026-08-20')
   await repos.partidas.salvar([jogo('1', { data: '2026-08-15' }), jogo('2', { data: '2026-08-27' })])
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   expect(await screen.findByText(/Tabela de 20 de agosto/)).toBeInTheDocument()
 })
 
 test('sem a tabela, os pontos vêm dos jogos registrados e isso é dito', async () => {
   await repos.partidas.salvar([jogo('1', { golsPro: 2, golsContra: 0 }), jogo('2', { golsPro: 1, golsContra: 1 })])
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   expect(await screen.findByText('Pontos só dos jogos registrados.')).toBeInTheDocument()
   expect(numero('Pontos')).toHaveTextContent('4')
 })
 
 test('um jogo sem data deixa de ser o último quando outro, com data, é registrado depois', async () => {
   await repos.partidas.salvar([jogo('1', { data: null, adversario: 'Sem Data' }), jogo('2', { data: '2026-08-22', adversario: 'Com Data' })])
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   expect(within(await screen.findByRole('region', { name: 'Último jogo' })).getByText('Com Data')).toBeInTheDocument()
 })
 
 test('o time B do rival não é o clássico', async () => {
   await repos.partidas.salvar(jogo('1', { adversario: 'Las Palmas Atlético', golsPro: null, golsContra: null }))
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   await screen.findByText('Las Palmas Atlético')
   expect(screen.queryByText(/clássico/)).not.toBeInTheDocument()
 })
@@ -176,7 +176,7 @@ test('para resolver põe a sucessão antes, mostra três, com atalho para a posi
   await repos.taticas.salvar({
     ...novoRegistro('jogo', 'manual'), id: 'tatica:4-4-2', nome: '4-4-2', formacao: '4-4-2', titulares: { 'ata-e': 1, gol: 2 }, ativa: true,
   })
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   const lista = within((await screen.findByRole('link', { name: 'Sucessor de Falcão' })).closest('ul')!)
   const links = lista.getAllByRole('link')
   expect(links).toHaveLength(3)
@@ -187,7 +187,7 @@ test('para resolver põe a sucessão antes, mostra três, com atalho para a posi
 
 test('falha ao ler os dados aparece na página', async () => {
   vi.spyOn(repos.classificacoes, 'listar').mockRejectedValue(new Error('o navegador bloqueou'))
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível ler os seus dados: o navegador bloqueou')
 })
 
@@ -203,7 +203,7 @@ const save = () => new File(
 )
 
 test('cancelar a importação, ou apertar Esc, devolve o foco ao botão', async () => {
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   const painel = await escolher('Importar save', 'Arquivo do save', save())
   await userEvent.click(painel.getByRole('button', { name: 'Cancelar' }))
   expect(screen.getByRole('button', { name: 'Importar save' })).toHaveFocus()
@@ -213,7 +213,7 @@ test('cancelar a importação, ou apertar Esc, devolve o foco ao botão', async 
 })
 
 test('a primeira importação leva o foco ao começo da página; as seguintes, ao botão', async () => {
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   let painel = await escolher('Importar save', 'Arquivo do save', save())
   await userEvent.click(painel.getByRole('button', { name: 'Importar' }))
   await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Hoje' })).toHaveFocus())
@@ -227,7 +227,7 @@ test('a primeira importação leva o foco ao começo da página; as seguintes, a
 test('restaurar um backup devolve o foco ao botão', async () => {
   await repos.partidas.salvar(jogo('1'))
   const copia = new File([await (await exportar()).text()], 'tenerife-backup.json')
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   const painel = await escolher('Restaurar backup', 'Arquivo de backup', copia)
   await userEvent.click(painel.getByRole('button', { name: 'Substituir os dados' }))
   expect(await screen.findByText(/Backup restaurado/)).toBeInTheDocument()
@@ -238,19 +238,19 @@ test('jogo da liga sem data registrado depois da tabela também avisa de quando 
   await temporada()
   await tabela(1, '2026-08-20')
   await repos.partidas.salvar([jogo('1', { data: null, criadoEm: '2999-01-01T00:00:00.000Z' })])
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   expect(await screen.findByText(/Tabela de 20 de agosto/)).toBeInTheDocument()
 })
 
 test('uma rodada pela frente, no singular', async () => {
   await temporada()
   await tabela(41)
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   expect(await screen.findByText(/^1 rodada pela frente\./)).toBeInTheDocument()
 })
 
 test('o nome do treinador é guardado, e vazio volta a ser ninguém', async () => {
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   const campo = await screen.findByLabelText('Nome do treinador')
   await userEvent.type(campo, '  Vera Solvino {Enter}')
   expect(await screen.findByText('Nome salvo.')).toBeInTheDocument()
@@ -265,7 +265,7 @@ test('se o navegador não deixa salvar, o atalho desliga nesta visita e a tela d
   const gravar = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new DOMException('cheio', 'QuotaExceededError')
   })
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   const desligar = await screen.findByRole('checkbox', { name: 'Desligar atalho R' })
   await userEvent.click(desligar)
   expect(desligar).toBeChecked()
@@ -284,7 +284,7 @@ test('a verba desconta o que foi comprado depois do save, avisa que é estimativ
     ...novoRegistro('jogo', 'importada'), dataCarreira: '2026-07-01', geradoEm: '', sha256: 'a', temporadaId: 't1', descartados: 0,
     incompletos: [], jogosNaoLidos: [], estatisticasLidas: true, cedidos: [], avisos: [], verba: 1_400_000,
   })
-  const { unmount } = render(<Hoje registrar={() => {}} />)
+  const { unmount } = render(<Hoje />)
   expect((await screen.findByText('Verba')).parentElement).toHaveTextContent('$ 1,4 mi')
   unmount()
 
@@ -295,7 +295,7 @@ test('a verba desconta o que foi comprado depois do save, avisa que é estimativ
   } as const
   await registrarTransferencia({ ...novoRegistro('jogo', 'manual'), ...compra, valor: 500_000 })
   await registrarTransferencia({ ...novoRegistro('jogo', 'manual'), ...compra, nome: 'Outro', valor: null })
-  render(<Hoje registrar={() => {}} />)
+  render(<Hoje />)
   expect((await screen.findByText('Verba estimada')).parentElement).toHaveTextContent('$ 900 mil')
   expect(screen.getByText(/Verba do save de 1º de julho com o que você registrou depois\. Falta o valor de um negócio\./)).toBeInTheDocument()
 })

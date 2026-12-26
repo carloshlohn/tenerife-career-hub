@@ -2,6 +2,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Jogador as Registro } from '../../dados/modelos'
 import { repos } from '../../dados/repositorios'
+import { diaComAno } from '../../dominio/datas'
 import { encaixe, idade, rotuloPotencial } from '../../dominio/encaixe'
 import { fotosEmOrdem } from '../../dominio/estatisticas'
 import { POSICAO } from '../../dominio/formacoes'
@@ -21,6 +22,7 @@ export function Jogador({ registro, dados }: { registro: Registro; dados: DadosD
   const [editando, setEditando] = useState(false)
   const j = dadosDe(registro)
   const { hoje, moeda } = dados
+  const lesao = dados.lesionados.get(registro.jogadorId)
   const manual = registro.jogadorId < 0
   const principal = j.posicoes[0]
   const conta = principal && encaixe(j, funcaoDe(principal), dados.pesos)
@@ -43,6 +45,7 @@ export function Jogador({ registro, dados }: { registro: Registro; dados: DadosD
         <div className="jogador-nome">
           <h1 tabIndex={-1}>{nomeDe(j)}</h1>
           <p>{resumo}</p>
+          {lesao && registro.noElenco && <p className="jogador-lesao">Lesionado até {diaComAno(lesao.retorno, hoje)}</p>}
         </div>
         <div className="acoes">
           <Botao onClick={() => setEditando(true)}>{manual ? 'Editar dados' : 'Corrigir nome'}</Botao>

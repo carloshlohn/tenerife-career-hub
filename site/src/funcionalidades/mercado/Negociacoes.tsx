@@ -1,11 +1,13 @@
 // As transferências da carreira, com os alertas de cada uma, e os limites da filosofia.
 import { useCallback, useState, type FormEvent } from 'react'
-import { LIMITES_PADRAO, type LimitesFilosofia, type Transferencia } from '../../dados/modelos'
+import { LIMITES_PADRAO, type LimitesFilosofia, type Moeda, type Transferencia } from '../../dados/modelos'
 import { salvarFilosofia } from '../../dados/preferencias'
 import { useRepo } from '../../dados/useRepo'
 import { nomeDe } from '../../dominio/busca'
 import { nomeDaTemporadaEm } from '../../dominio/calendario'
 import { diaEMes } from '../../dominio/datas'
+import type { PropostaLida } from '../../dominio/propostas'
+import { BotaoImportar } from '../../estrutura/importacao'
 import { Vazio } from '../../estrutura/Pagina'
 import { Botao } from '../../ui/Botao'
 import { formatarDinheiro } from '../../ui/dinheiro'
@@ -13,7 +15,7 @@ import { Painel } from '../../ui/Painel'
 import { carregarNegociacoes, TIPOS_DE_NEGOCIO, type DadosDasNegociacoes } from './dadosNegociacoes'
 import { FormularioTransferencia } from './FormularioTransferencia'
 import './negociacoes.css'
-import { CampoNumero } from './partes'
+import { CampoNumero, faixaDe } from './partes'
 
 export function Negociacoes() {
   const { dados, erro } = useRepo(carregarNegociacoes)
@@ -26,17 +28,16 @@ export function Negociacoes() {
   const emOrdem = [...dados.transferencias].sort((a, b) => b.data.localeCompare(a.data) || b.criadoEm.localeCompare(a.criadoEm))
   const temporadas = [...new Set(emOrdem.map((t) => nomeDaTemporadaEm(t.data)))]
   const encerrada = (t: Transferencia) => dados.temporadas.some((x) => x.id === t.temporadaId && x.encerrada)
-  const registrar = <Botao tipo="principal" onClick={() => setAberto('nova')}>Registrar transferência</Botao>
 
   return (
     <div className="negociacoes">
+      {dados.propostas && dados.propostas.length > 0 && <Propostas propostas={dados.propostas} moeda={dados.moeda} />}
       {emOrdem.length === 0 ? (
-        <Vazio acao={registrar}>
-          Nenhuma transferência registrada. As que o próximo save mostrar aparecem como propostas na importação.
+        <Vazio acao={<BotaoImportar />}>
+          Nenhuma transferência ainda. As compras e vendas entram com o próximo save que você importar.
         </Vazio>
       ) : (
         <>
-          <div className="acoes">{registrar}</div>
           {temporadas.map((temporada) => (
             <section key={temporada} aria-label={`Temporada ${temporada}`}>
               <h2>Temporada {temporada}</h2>
@@ -50,6 +51,7 @@ export function Negociacoes() {
               </ul>
             </section>
           ))}
+          <div className="acoes"><Botao tipo="discreto" onClick={() => setAberto('nova')}>Registrar transferência</Botao></div>
         </>
       )}
       <Limites dados={dados} />
@@ -59,6 +61,37 @@ export function Negociacoes() {
         </Painel>
       )}
     </div>
+  )
+}
+
+const LEITURAS = { acima: 'Acima do estimado', dentro: 'Dentro do estimado', abaixo: 'Abaixo do estimado' }
+
+/** O que chegou por quem está no elenco: o valor, o que ele vale e o que o time perde. */
+function Propostas({ propostas, moeda }: { propostas: PropostaLida[]; moeda: Moeda }) {
+  return (
+    <section aria-label="Propostas recebidas">
+      <h2>Propostas recebidas</h2>
+      <p className="ausente">O save não informa se ainda está aberta, foi recusada ou expirou: confira no jogo.</p>
+      <ul className="negocios propostas">
+        {propostas.map(({ proposta: p, jogador, preco, leitura, motivo, papel }) => (
+          <li key={`${p.id}:${p.clubeId}:${p.data}`}>
+            <div className="negocio-topo">
+              <h3><a href={`#/elenco/${jogador.id}`}>{nomeDe(jogador)}</a></h3>
+              <p>{p.clube ?? 'Clube não informado'}, em {diaEMes(p.data)}</p>
+              <p>{papel}</p>
+            </div>
+            <dl>
+              <div><dt>Oferta</dt><dd>{formatarDinheiro(p.valor, moeda)}</dd></div>
+              <div><dt>Preço estimado</dt><dd className={preco ? undefined : 'ausente'}>{preco ? faixaDe(preco, moeda) : 'não informado'}</dd></div>
+            </dl>
+            <p className="proposta-leitura">
+              {leitura && <strong className={`proposta-${leitura}`}>{LEITURAS[leitura]}</strong>}
+              <span>{motivo}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -79,14 +112,21 @@ function Negocio({ t, dados, aoAbrir }: { t: Transferencia; dados: DadosDasNegoc
         </p>
       </div>
       <dl>
-        {comValor && <div><dt>Valor</dt><dd className={falta ? 'ausente' : undefined}>{formatarDinheiro(t.valor, moeda)}</dd></div>}
+        {comValor && (
+          <div>
+            <dt>Valor</dt>
+            <dd className={falta ? 'ausente' : undefined}>
+              {falta && t.entrada === 'importada' ? 'valor não informado pelo save' : formatarDinheiro(t.valor, moeda)}
+            </dd>
+          </div>
+        )}
         {entrada && (
           <div><dt>Salário por semana</dt><dd className={t.salario === null ? 'ausente' : undefined}>{formatarDinheiro(t.salario, moeda)}</dd></div>
         )}
       </dl>
       {aoAbrir && (
-        <Botao onClick={aoAbrir}>
-          {falta ? 'Informar valor' : 'Editar'} <span className="so-leitor">de {t.nome}</span>
+        <Botao tipo="discreto" onClick={aoAbrir}>
+          Editar <span className="so-leitor">de {t.nome}</span>
         </Botao>
       )}
       {alertas.length > 0 && (

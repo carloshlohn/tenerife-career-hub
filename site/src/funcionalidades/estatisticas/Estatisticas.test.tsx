@@ -162,3 +162,134 @@ test('o gráfico lê cada jogo com o teclado e tem a tabela equivalente', async 
   const emTabela = within(screen.getByRole('table', { name: 'Gols e nota em cada jogo', hidden: true }))
   expect(emTabela.getByRole('link', { name: 'Portela', hidden: true })).toHaveAttribute('href', '#/temporada/jogo/c')
 })
+
+const comImportacao = async (dados: object) => repos.importacoes.salvar({ ...(await repos.importacoes.listar())[0]!, ...dados })
+const quadro = (nome: string) => within(screen.getByRole('table', { name: nome }))
+const cabecalhos = (nome: string) => quadro(nome).getAllByRole('columnheader').slice(1).map((c) => c.textContent)
+const abrirTime = async () => {
+  window.location.hash = '#/estatisticas/time'
+  render(<App />)
+  await screen.findByRole('heading', { name: 'Jogo a jogo' })
+}
+
+test('jogador com jogo incompleto leva "parcial" em cada coluna, nos destaques e na contagem', async () => {
+  const [b, c] = daLiga()
+  await repos.partidas.salvar([b!, { ...c!, atuacoesCompletas: false }])
+  await comImportacao({ incompletos: [1] })
+  render(<App />)
+  expect((await celulas(/^Abel Prado/)).slice(1, -1)).toEqual(
+    ['1 parcial', '90 parcial', '1 parcial', '0 parcial', '1 parcial', '1,00 parcial', '7,0 parcial', '7,0 parcial'],
+  )
+  expect((await celulas(/^Davi Rocha/)).slice(1).join()).not.toMatch(/parcial/)
+  for (const nome of ['Artilheiro', 'Garçom', 'Maior nota média', 'Mais minutos']) expect(await destaque(nome)).toHaveTextContent('parcial')
+  expect(screen.getByText(/3 jogadores usados em 2 jogos/)).toHaveTextContent('parcial')
+})
+
+test('Time: jogo com atuações incompletas marca o que sai delas, e o gol sem autor não é dado como do save', async () => {
+  const [b, c] = daLiga()
+  await repos.partidas.salvar([{ ...b!, atuacoesCompletas: false }, c!])
+  await abrirTime()
+  expect(screen.getByText(/^Parcial: em algum destes jogos/)).toBeInTheDocument()
+  expect(await destaque('Nota média')).toHaveTextContent('parcial')
+  // Os placares estão completos.
+  expect(await destaque('Gols por jogo')).not.toHaveTextContent('parcial')
+  expect(cabecalhos('Desempenho').join()).not.toMatch(/parcial/)
+  for (const nome of ['Participação nos gols', 'Quem mais joga', 'Por posição', 'Por idade']) {
+    for (const titulo of cabecalhos(nome).filter((t) => t !== 'Posição')) expect(titulo).toMatch(/ parcial$/)
+  }
+  expect(screen.queryByText('Sem autor no save')).not.toBeInTheDocument()
+  expect(quadro('Participação nos gols').getByRole('row', { name: /^Autor não informado/ })).toHaveTextContent('2')
+  const grafico = screen.getByRole('slider', { name: /Gols e nota/ })
+  grafico.focus()
+  await userEvent.keyboard('{Home}')
+  expect(grafico).toHaveAttribute('aria-valuetext', expect.stringMatching(/nota 7,0, parcial$/))
+})
+
+test('um jogo só com o placar também torna parciais os destaques do elenco', async () => {
+  await repos.partidas.salvar([...daLiga(), jogo('d', 2, 0, { data: '2026-09-19' })])
+  render(<App />)
+  expect(await destaque('Artilheiro')).toHaveTextContent('parcial')
+})
+
+test('Time: jogo que falta marca também os resultados', async () => {
+  await repos.partidas.salvar(daLiga())
+  await comImportacao({ jogosNaoLidos: [{ data: '2026-09-20', tipo: 'liga' }] })
+  await abrirTime()
+  expect(screen.getByText(/^Parcial: faltam jogos/)).toBeInTheDocument()
+  for (const nome of ['Jogos', 'Vitórias, empates e derrotas', 'Aproveitamento', 'Gols por jogo', 'Gols sofridos por jogo', 'Nota média', 'Sequência atual', 'Maior vitória', 'Pior derrota', 'Sem sofrer gol', 'Sem marcar']) {
+    expect(await destaque(nome), nome).toHaveTextContent('parcial')
+  }
+  for (const titulo of cabecalhos('Desempenho')) expect(titulo).toMatch(/ parcial$/)
+})
+
+test('Time: minutos que faltam são marcados na linha', async () => {
+  const [b, c] = daLiga()
+  await repos.partidas.salvar([{ ...b!, atuacoes: b!.atuacoes.map((a) => (a.jogadorId === 2 ? { ...a, minutos: null } : a)) }, c!])
+  await abrirTime()
+  expect(quadro('Quem mais joga').getByRole('row', { name: /^Bruno Sales/ })).toHaveTextContent('90 parcial')
+  expect(quadro('Por posição').getByRole('row', { name: /^Zagueiro/ })).toHaveTextContent('90 parcial')
+  expect(quadro('Por idade').getByRole('row', { name: /^29/ })).toHaveTextContent('90 parcial')
+  expect(quadro('Quem mais joga').getByRole('row', { name: /^Davi Rocha/ })).not.toHaveTextContent('parcial')
+})
+
+test('com jogo oficial não lido, a tela não diz que não houve jogo', async () => {
+  await comImportacao({ jogosNaoLidos: [{ data: '2026-09-20', tipo: 'liga' }] })
+  render(<App />)
+  expect(await screen.findByText('Nenhum jogo lido nesta temporada')).toBeInTheDocument()
+  expect(screen.getByText(/Pode haver jogos que o save não trouxe/)).toBeInTheDocument()
+  expect(screen.getByText(/^Parcial: faltam jogos/)).toBeInTheDocument()
+  expect(screen.queryByText('Nenhum jogo nesta temporada')).not.toBeInTheDocument()
+
+  await repos.partidas.salvar(amistoso())
+  expect(await screen.findByText(/Pode haver jogo oficial que o save não trouxe: estes são os amistosos/)).toBeInTheDocument()
+  expect(screen.queryByText(/Ainda não há jogo oficial/)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Oficiais' }))
+  expect(await screen.findByText('Nenhum jogo oficial lido nesta temporada')).toBeInTheDocument()
+})
+
+test('save sem estatísticas: nada lido não vira "nenhum jogo"', async () => {
+  await comImportacao({ estatisticasLidas: false })
+  window.location.hash = '#/estatisticas?jogos=todos'
+  render(<App />)
+  expect(await screen.findByText('Nenhum jogo lido nesta temporada')).toBeInTheDocument()
+})
+
+test('com jogos só marcados, ou no filtro Todos, o título não fala em jogo oficial', async () => {
+  await repos.partidas.salvar(jogo('m', 0, 0, { golsPro: null, golsContra: null, rascunho: true, chaveSave: null }))
+  render(<App />)
+  expect(await screen.findByText('Nenhum jogo nesta temporada')).toBeInTheDocument()
+})
+
+test('quem saiu leva a marca também nos destaques e nas listas do time', async () => {
+  await repos.partidas.salvar(daLiga())
+  render(<App />)
+  expect(await destaque('Garçom')).toHaveTextContent('Bruno Sales saiu')
+  await userEvent.click(screen.getByRole('link', { name: 'Time' }))
+  for (const nome of ['Participação nos gols', 'Quem mais joga']) {
+    expect(quadro(nome).getByRole('rowheader', { name: /^Bruno Sales/ })).toHaveTextContent('Bruno Sales saiu')
+  }
+})
+
+test('sem ninguém no mínimo de jogos, a maior nota diz o motivo; e G+A/90 diz a base quando faltam minutos', async () => {
+  const [b, c] = daLiga()
+  await repos.partidas.salvar([
+    { ...b!, atuacoes: [atuacao(abel, { minutos: null, gols: 3 })] }, { ...c!, atuacoes: [atuacao(davi)] },
+  ])
+  render(<App />)
+  expect(await destaque('Maior nota média')).toHaveTextContent('ninguém jogou 2 vezes')
+  expect(screen.getByText(/G\+A\/90 conta só os jogos com os minutos no save/)).toBeInTheDocument()
+})
+
+test('gols só em jogos sem ficha: diz que falta o autor, não que o time não marcou', async () => {
+  await repos.partidas.salvar([daLiga()[1]!, jogo('d', 2, 0, { data: '2026-09-19' })])
+  render(<App />)
+  await userEvent.click(await screen.findByRole('link', { name: 'Time' }))
+  expect(await screen.findByText('O save não trouxe quem fez os gols destes jogos.')).toBeInTheDocument()
+  expect(screen.queryByText(/ainda não marcou/)).not.toBeInTheDocument()
+})
+
+test('no empate dos destaques, o segundo nome também diz que saiu', async () => {
+  await repos.partidas.salvar(jogo('e', 2, 0, { atuacoes: [atuacao(abel, { gols: 1 }), atuacao(bruno, { gols: 1 })] }))
+  render(<App />)
+  expect(await destaque('Artilheiro')).toHaveTextContent('Bruno Sales saiu')
+})

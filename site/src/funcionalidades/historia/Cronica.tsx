@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { diaEMes } from '../../dominio/datas'
+import { BotaoImportar } from '../../estrutura/importacao'
 import { Vazio } from '../../estrutura/Pagina'
 import { Botao } from '../../ui/Botao'
 import { Rotulo } from '../../ui/Rotulo'
@@ -9,17 +10,16 @@ const POR_VEZ = 12
 
 interface Propriedades {
   entradas: Entrada[]
-  registrar: () => void
   aoVer: (entrada: Entrada) => void
   aoReescrever: (acontecimentoId: string) => void
 }
 
-export function Cronica({ entradas, registrar, aoVer, aoReescrever }: Propriedades) {
+export function Cronica({ entradas, aoVer, aoReescrever }: Propriedades) {
   const [quantas, setQuantas] = useState(POR_VEZ)
   if (entradas.length === 0) {
     return (
-      <Vazio titulo="Nenhuma página escrita" acao={<Botao onClick={registrar}>Registrar jogo</Botao>}>
-        O primeiro jogo ou a primeira transferência abre a crônica.
+      <Vazio titulo="Nenhuma página escrita" acao={<BotaoImportar />}>
+        O primeiro jogo ou a primeira transferência que o save trouxer abre a crônica.
       </Vazio>
     )
   }

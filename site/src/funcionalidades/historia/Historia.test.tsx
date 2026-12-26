@@ -28,7 +28,7 @@ beforeEach(async () => {
 
 describe('História', () => {
   it('sem acontecimento não há texto, só o convite e os marcos', async () => {
-    render(<Historia registrar={() => {}} />)
+    render(<Historia />)
     expect(await screen.findByText(/Nenhuma página escrita/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Fundação' })).toBeInTheDocument()
     expect(await repos.textos.listar()).toEqual([])
@@ -40,7 +40,7 @@ describe('História', () => {
       ...novoRegistro('jogo', 'manual'), jogadorId: -1, nome: 'Prado', sentido: 'entrada', tipo: 'livre', valor: null,
       salario: null, clube: null, data: '2026-09-01', temporadaId: 't1', janela: 'verao', justificativa: null,
     })
-    const tela = render(<Historia registrar={() => {}} />)
+    const tela = render(<Historia />)
     const cronica = await screen.findByText(/2 a 1/, { selector: '.cronica-texto' })
     const itens = within(cronica.closest('ol')!).getAllByRole('listitem')
     expect(itens.map((i) => i.textContent)).toEqual([
@@ -62,7 +62,7 @@ describe('História', () => {
 
   it('cada texto leva ao registro de origem', async () => {
     await salvarPartidas([jogo('p1', '2026-08-20', 2, 1)])
-    render(<Historia registrar={() => {}} />)
+    render(<Historia />)
     await userEvent.click(await screen.findByRole('button', { name: /Ver o registro/ }))
     const painel = screen.getByRole('dialog', { name: 'Vitória' })
     expect(within(painel).getByText('Liga')).toBeInTheDocument()
@@ -77,7 +77,7 @@ describe('temporadas e recordes', () => {
       resumo: { jogos: 1, vitorias: 1, empates: 0, derrotas: 0, golsPro: 2, golsContra: 0, posicao: 7 },
     })
     await salvarPartidas([jogo('p1', '2026-08-20', 2, 0, { gols: [gol, { ...gol, jogadorId: -2, jogadorChave: '-2:manual' }] })])
-    render(<Historia registrar={() => {}} />)
+    render(<Historia />)
     const recordes = (await screen.findByRole('heading', { name: 'Recordes' })).closest('section')!
     expect(within(recordes).getByText('1 gol cada')).toBeInTheDocument()
     expect(within(recordes).getByText('1 vitória')).toBeInTheDocument()
@@ -100,7 +100,7 @@ describe('resumo gravado como parcial', () => {
       ...novoRegistro('jogo', 'gerada'), tipo: 'fimDeTemporada', data: '2027-06-30', temporadaId: 't1', refId: 't1',
       dados: { temporada: '2026/27', ...numeros },
     })
-    render(<Historia registrar={() => {}} />)
+    render(<Historia />)
     const temporadas = (await screen.findByRole('heading', { name: 'Temporadas encerradas' })).closest('section')!
     expect(within(temporadas).getByText(/Resumo parcial: faltavam jogos/)).toBeInTheDocument()
     expect(await screen.findByText(/Os números são parciais/, { selector: '.cronica-texto' })).toBeInTheDocument()

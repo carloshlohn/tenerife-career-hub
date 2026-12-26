@@ -1,4 +1,5 @@
 // Grava uma importação confirmada. Tudo entra numa transação só: ou fica inteiro, ou nada muda.
+import { AREAS_DO_SAVE } from '../contrato/arquivoSave'
 import { exportar } from '../dados/backup'
 import { copiarSePermitido, guardarCopiaDeAntes, type CopiaDeAntes, type CopiaNaPasta } from '../dados/copiaAutomatica'
 import {
@@ -16,12 +17,12 @@ import { salvarPartidas } from '../dados/partidas'
 import { obterPesos } from '../dados/preferencias'
 import { emTransacao, repos, type Repositorio } from '../dados/repositorios'
 import { atualizarResumos, atualizarSequencias, reabrirTemporada } from '../dados/temporadas'
-import { ligarTransferencia, quemE, registrarTransferencia } from '../dados/transferencias'
+import { ligarTransferencia, mudarTransferencia, quemE, registrarTransferencia } from '../dados/transferencias'
 import { inicioDaTemporada } from '../dominio/calendario'
 import { preencherVagas } from '../dominio/escalacao'
 import { FORMACOES } from '../dominio/formacoes'
 import {
-  chaveDe, comNome, comparar, ligacoesValendo, faltaOFim, porDataDaCarreira, veioDepoisDe, type ArquivoLido, type Escolhas, type EstadoCarreira, type Previa,
+  chaveDe, comNome, comparar, importacaoDesteSave, ligacoesValendo, faltaOFim, porDataDaCarreira, veioDepoisDe, type ArquivoLido, type Escolhas, type EstadoCarreira, type Previa,
 } from './comparar'
 import { ErroImportacao } from './lerArquivo'
 
@@ -254,11 +255,25 @@ async function gravarClassificacao({ dados }: ArquivoLido, temporadaId: string, 
   })
 }
 
+/** O que o save traz de cada área nova. Área que ele não tem, ou não leu, fica de fora e não apaga a guardada. */
+const areasDe = ({ dados }: ArquivoLido): Partial<Importacao> =>
+  Object.fromEntries(AREAS_DO_SAVE.flatMap((a) => (dados[a] == null ? [] : [[a, dados[a]]])))
+
+/** Põe nos registros o valor, a data e o clube que o save informa. */
+async function completarNegocios(completos: Previa['negociosCompletos']) {
+  const temporadas = await repos.temporadas.listar()
+  for (const { depois } of completos) {
+    const daData = temporadas.find((t) => inicioDaTemporada(t.inicio) === inicioDaTemporada(depois.data))
+    await mudarTransferencia({ ...depois, temporadaId: daData?.id ?? depois.temporadaId }, 'importada')
+  }
+}
+
 /**
  * O mesmo save de novo: grava o que a versão anterior do site não guardava, sem trocar o que já está lá. O registro
  * continua com a data em que foi criado: o que o usuário digitou depois dele continua depois.
  */
-async function completarImportacao(antes: Importacao, { dados, cabecalho }: ArquivoLido) {
+async function completarImportacao(antes: Importacao, arquivo: ArquivoLido) {
+  const { dados, cabecalho } = arquivo
   const { verba, verbaInicial, verbaSalarial } = dados
   const depois = {
     ...antes,
@@ -267,6 +282,7 @@ async function completarImportacao(antes: Importacao, { dados, cabecalho }: Arqu
     verba: antes.verba ?? verba,
     verbaInicial: antes.verbaInicial ?? verbaInicial,
     verbaSalarial: antes.verbaSalarial ?? verbaSalarial,
+    ...areasDe(arquivo),
   }
   await gravarMudados(repos.importacoes, [depois], new Map([[antes.id, antes]]))
 }
@@ -275,7 +291,8 @@ async function completarImportacao(antes: Importacao, { dados, cabecalho }: Arqu
 async function criarPrimeiraTatica({ dados, jogadores }: ArquivoLido) {
   if ((await repos.taticas.listar({ arquivados: true })).length > 0) return
   const elenco = new Set(dados.elencoIds)
-  const candidatos = jogadores.filter((j) => elenco.has(j.id))
+  const fora = new Set((dados.lesoes ?? []).filter((l) => l.retorno > dados.dataCarreira).map((l) => l.id))
+  const candidatos = jogadores.filter((j) => elenco.has(j.id) && !fora.has(j.id))
   await repos.taticas.salvar({
     ...novoRegistro('jogo', 'gerada'),
     id: 'tatica:4-4-2',
@@ -346,8 +363,9 @@ async function gravar(
   const { arquivo } = previa
   const { cabecalho, dados, descartados } = arquivo
   const data = dados.dataCarreira
+  const doNegocio = [...previa.propostas, ...previa.propostasDaVolta, ...previa.negociosCompletos.map((n) => n.depois)]
   await garantirTemporadas(
-    [data, ...dados.partidas.map((p) => p.data)],
+    [data, ...[...dados.partidas, ...doNegocio].map((r) => r.data)],
     previa.saveAntigo && escolhas.arquivarPosteriores ? data : null,
   )
   // Refaz a comparação aqui dentro: os dados podem ter mudado desde a prévia.
@@ -366,6 +384,9 @@ async function gravar(
 
   await gravarFotos(estado, arquivo, temporada.id)
   await gravarClassificacao(arquivo, temporada.id, historico)
+  await completarNegocios(atual.negociosCompletos)
+  const guardada = importacaoDesteSave(estado, arquivo, atual.repetida)
+  if (guardada) await completarImportacao(guardada, arquivo)
   const nomesAntigos = nomesAntigosDe(estado.baseAnterior, arquivo.jogadores)
   await gravarJogadores(estado, arquivo, historico, nomesAntigos)
   if (historico) {
@@ -380,6 +401,8 @@ async function gravar(
   const aceitas = new Set(escolhas.transferenciasAceitas)
   const registrar = (daVolta?.propostasDaVolta ?? atual.propostas).filter((p) => aceitas.has(p.id))
   const ligacoes = ligacoesValendo(registrar, daVolta?.ligacoes ?? atual.ligacoes, aceitas)
+  const temporadaDe = (dia: string) =>
+    (estado.temporadas.find((t) => inicioDaTemporada(t.inicio) === inicioDaTemporada(dia)) ?? temporada).id
   let alertas = 0
   for (const [i, proposta] of registrar.entries()) {
     // O save já traz todos os que chegam: cada um é conferido sem os que vêm depois dele na lista.
@@ -388,13 +411,12 @@ async function gravar(
     alertas += ligada
       ? await ligarTransferencia(ligada.id, proposta, { aindaNaoChegaram })
       : (await registrarTransferencia(
-          { ...proposta, id: crypto.randomUUID(), temporadaId: temporada.id }, { aindaNaoChegaram },
+          { ...proposta, id: crypto.randomUUID(), temporadaId: temporadaDe(proposta.data) }, { aindaNaoChegaram },
         )).length
   }
   await criarPrimeiraTatica(arquivo)
 
-  if (atual.repetida) await completarImportacao(estado.ultimaImportacao!, arquivo)
-  else {
+  if (!atual.repetida) {
     await repos.importacoes.salvar({
       ...novoRegistro('jogo', 'importada'),
       dataCarreira: data,
@@ -410,6 +432,7 @@ async function gravar(
       verba: dados.verba,
       verbaInicial: dados.verbaInicial,
       verbaSalarial: dados.verbaSalarial,
+      ...areasDe(arquivo),
     })
   }
   // Mesmo com a importação registrada, a base falta depois de restaurar um backup e fica velha ao voltar a carreira.

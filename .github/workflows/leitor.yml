@@ -1,9 +1,10 @@
-# Gera o executável do leitor para Windows. Roda em tag "leitor-v*" ou manualmente.
+# Gera o executável do leitor para Windows. Roda quando o leitor muda ou manualmente.
 name: leitor
 
 on:
   push:
-    tags: ["leitor-v*"]
+    branches: [main]
+    paths: ["leitor/**", ".github/workflows/leitor.yml"]
   workflow_dispatch:
 
 permissions:

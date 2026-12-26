@@ -25,13 +25,13 @@ const MOTIVOS: Record<MotivoMovimento, string> = {
 const NEGOCIOS = { compra: 'compra', venda: 'venda', emprestimo: 'empréstimo', livre: 'transferência livre' }
 
 const CAMPOS: Record<string, string> = {
-  nome: 'nome', nascimento: 'nascimento', genero: 'gênero', aposentado: 'aposentadoria',
+  nascimento: 'nascimento', genero: 'gênero', aposentado: 'aposentadoria',
   nacionalidadeId: 'nacionalidade', posicoes: 'posições', overall: 'overall', potencial: 'potencial',
   playstyles: 'PlayStyles', playstylesPlus: 'PlayStyles+', pe: 'pé', altura: 'altura', salario: 'salário',
   clausula: 'cláusula', contratoAte: 'contrato', clube: 'clube', liga: 'liga',
 }
 /** Os que mais importam vêm primeiro e mostram os valores; os demais só são citados. */
-const COM_VALORES = ['overall', 'potencial', 'contratoAte', 'salario', 'clausula', 'posicoes', 'clube', 'nome']
+const COM_VALORES = ['overall', 'potencial', 'contratoAte', 'salario', 'clausula', 'posicoes', 'clube']
 const DE_ATRIBUTO = new Set<string>(ATRIBUTOS)
 
 function valorDe(campo: string, valor: unknown, moeda: Moeda): string {
@@ -239,6 +239,7 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
     !primeira &&
     !saveAntigo &&
     !previa.completaVerbas &&
+    previa.nomes.total === 0 &&
     [avisos, propostas, mudam, previa.chegadas, previa.saidas, novas, partidas.unidas, partidas.completadas, refeitas]
       .every((lista) => lista.length === 0)
 
@@ -288,6 +289,12 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
       )}
 
       {previa.completaVerbas && <p>Vai completar as verbas deste save, que faltavam na importação anterior.</p>}
+      {!historico && previa.nomes.total > 0 && (
+        <p>
+          Vai atualizar {plural(previa.nomes.total, 'nome de jogador', 'nomes de jogadores')}
+          {previa.nomes.elenco > 0 && `, ${previa.nomes.elenco} do seu elenco`}. Os que você corrigiu ficam como estão.
+        </p>
+      )}
       {nada && <p>Nada mudou desde a última importação.</p>}
 
       {primeira && (

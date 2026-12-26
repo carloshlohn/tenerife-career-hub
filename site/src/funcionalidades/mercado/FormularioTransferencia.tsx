@@ -235,6 +235,7 @@ function Formulario({
           nome: jogador ? nomeDe(jogador) : digitado ? nome : '', sentido, tipo, data,
         },
         dados.transferencias,
+        dados.verba.apelidosDe,
       )
     : []
   const parecido = (parecidos.find((p) => p.certo) ?? parecidos[0])?.t

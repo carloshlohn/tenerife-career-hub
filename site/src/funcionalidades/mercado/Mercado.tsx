@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { POSICOES, type Posicao } from '../../contrato/arquivoSave'
 import { alcanceDo, FILTRO_VAZIO, nomeDe } from '../../dominio/busca'
+import { SEMANAS_DO_ANO } from '../../dominio/preco'
 import { Pagina, Vazio } from '../../estrutura/Pagina'
 import { useRota } from '../../estrutura/rotas'
 import { BotaoLink } from '../../ui/Botao'
@@ -13,7 +14,7 @@ import { Melhores, type Alvo } from './Melhores'
 import './mercado.css'
 import { Negociacoes } from './Negociacoes'
 import { Observados } from './Observados'
-import { Controle } from './partes'
+import { Controle, SOBRE_O_PRECO } from './partes'
 
 const RESUMO = 'Os melhores nomes para o que falta no time, com o motivo de cada um.'
 
@@ -59,8 +60,8 @@ export function Mercado() {
 const VISTAS = ['busca', 'observados', 'negociacoes', 'comparar', 'jogador'] as const
 const numeroOuNulo = (texto: string | null) => (texto !== null && /^\d+$/.test(texto) ? Number(texto) : null)
 
-function Telas({ dados }: { dados: DadosDoMercado }) {
-  const { elenco, ctx, verba, verbaEstimada, verbaSalarial, faltaReimportar, moeda, porId, observados, jogadorObservado } = dados
+function Telas({ dados: guardados }: { dados: DadosDoMercado }) {
+  const { elenco, ctx, verba: verbaDeHoje, verbaEstimada, verbaSalarial, faltaReimportar, moeda, porId, observados, jogadorObservado } = guardados
   const { resto, parametros } = useRota()
   const consulta = parametros.toString()
   const vista = VISTAS.find((v) => v === resto[0]) ?? (parametros.has('posicao') ? 'busca' : 'melhores')
@@ -86,6 +87,9 @@ function Telas({ dados }: { dados: DadosDoMercado }) {
   }
 
   const salarioDeQuemSai = elenco.find((j) => j.id === quemSai)?.salario ?? null
+  // Quem sai devolve um ano de salário à verba.
+  const verba = verbaDeHoje === null ? null : verbaDeHoje + (salarioDeQuemSai ?? 0) * SEMANAS_DO_ANO
+  const dados = useMemo(() => ({ ...guardados, verba, ctx: { ...guardados.ctx, verba } }), [guardados, verba])
   const tetos = useMemo(
     () => alcanceDo(elenco, ctx.hoje, verbaSalarial, salarioDeQuemSai),
     [elenco, ctx.hoje, verbaSalarial, salarioDeQuemSai],
@@ -141,8 +145,9 @@ function Telas({ dados }: { dados: DadosDoMercado }) {
                 : `Salário de até ${formatarDinheiro(tetos.salario, moeda)} por semana, overall de até`} {tetos.overall ?? 'não informado'}
               {tetos.potencial !== null && <> e, até os 24 anos, potencial de até {tetos.potencial}</>}.
               {verbaLimita ? ' O salário vem da verba; o resto, dos maiores do seu elenco.' : ' São os maiores do seu elenco.'}
-              {' '}Emprestados ficam fora. O save não traz o preço: confira no jogo
-              {verba !== null && <>, com {formatarDinheiro(verba, moeda)} de verba{verbaEstimada && ' estimada'}</>}.{verbaEstimada && ` ${verbaEstimada}`}
+              {' '}Emprestados ficam fora.
+              {verba !== null && <> Você conta com {formatarDinheiro(verba, moeda)} de verba{verbaEstimada && ' estimada'} para contratar{salarioDeQuemSai !== null && ', já com um ano do salário de quem sairia'}.</>}
+              {verbaEstimada && ` ${verbaEstimada}`} {SOBRE_O_PRECO}
             </p>
             {verbaLimita && <Controle rotulo="Quem sairia" dica="Libera o salário dele">
               {(id) => (

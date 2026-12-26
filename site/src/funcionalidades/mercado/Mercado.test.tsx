@@ -61,7 +61,10 @@ test('abre nos melhores para o time, com o motivo, e guarda um observado que o b
 
   await userEvent.click(within(sucessor).getByRole('button', { name: 'Édson Prado' }))
   const ficha = screen.getByRole('dialog', { name: 'Édson Prado' })
-  expect(ficha).toHaveTextContent('ver no jogo')
+  expect(ficha).toHaveTextContent('$ 289 a 695 mil, estimativa')
+  // Mais 2.000 por semana.
+  expect(ficha).toHaveTextContent('Custo no primeiro ano$ 393 a 799 mil; cabe na sua verba de $ 1.000.000')
+  expect(ficha).toHaveTextContent('O preço é uma estimativa, tirada dos negócios entre clubes no próprio jogo')
   await userEvent.selectOptions(within(ficha).getByLabelText('Prioridade'), 'alta')
   await userEvent.type(within(ficha).getByLabelText('Pagar até'), '900000')
   await userEvent.type(within(ficha).getByLabelText('Anotação'), 'Ver em janeiro')
@@ -76,7 +79,7 @@ test('abre nos melhores para o time, com o motivo, e guarda um observado que o b
 
 test('observados mostram preço ausente como "não informado"; deixar de observar tira da lista', async () => {
   render(<Mercado />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Rui Falcão' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Édson Prado' }))
   await userEvent.click(screen.getByRole('button', { name: 'Observar' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Deixar de observar' }))
   await screen.findByRole('button', { name: 'Observar' })
@@ -85,7 +88,7 @@ test('observados mostram preço ausente como "não informado"; deixar de observa
   await screen.findByRole('button', { name: 'Salvar' })
   await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
   window.location.hash = '#/mercado/observados'
-  const linha = await screen.findByRole('row', { name: /Rui Falcão/ })
+  const linha = await screen.findByRole('row', { name: /Édson Prado/ })
   expect(within(linha).getAllByText('não informado')).toHaveLength(2)
 })
 
@@ -97,6 +100,7 @@ test('a posição chega pelo endereço, e o alcance é explicado e desligável',
   expect(within(tabela).getAllByRole('rowheader').map((c) => c.textContent)).toEqual(['Édson Prado', 'Rui Falcão'])
   expect(screen.getByText(/Fora do alcance: 1 pelo salário/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('checkbox', { name: 'Só quem está ao alcance' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Cabe na verba' }))
   expect(await within(tabela).findByText('Estrela Cara')).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('Salário até'), '3000')
   expect(await within(tabela).findByText(/acima \$ 90\.000/)).toBeInTheDocument()
@@ -141,11 +145,16 @@ test('importação de antes de o site guardar as verbas: pede o save outra vez',
 test('a verba do Mercado desconta a compra registrada depois do save, como estimativa', async () => {
   await new Promise((pronto) => setTimeout(pronto, 5))
   await registrarTransferencia({
-    ...novoRegistro('jogo', 'manual'), jogadorId: 0, nome: 'Dino', sentido: 'entrada', tipo: 'compra', valor: 400_000,
+    ...novoRegistro('jogo', 'manual'), jogadorId: 0, nome: 'Dino', sentido: 'entrada', tipo: 'compra', valor: 450_000,
     salario: null, clube: null, data: '2026-07-01', temporadaId: 't1', janela: 'verao', justificativa: null,
   })
   render(<Mercado />)
-  expect(await screen.findByText(/com \$ 600\.000 de verba estimada/)).toBeInTheDocument()
+  expect(await screen.findByText(/com \$ 550\.000 de verba estimada/)).toBeInTheDocument()
+  // Com o salário de um ano, os dois do meio-campo podem custar até 799 e 663 mil: cabem só pelo meio da estimativa.
+  const sucessor = screen.getByRole('region', { name: 'Sucessor de Titular Velho' })
+  expect(sucessor).toHaveTextContent('Ninguém serve e, pela estimativa, cabe na verba. Fora do alcance: 1 pelo salário, 2 pela verba.')
+  expect(sucessor).toHaveTextContent('No limite da verba')
+  expect(sucessor).toHaveTextContent('Só o meio da estimativa cabe na verba')
   for (const repo of [repos.transferencias, repos.lancamentos]) await repo.remover((await repo.listar()).map((r) => r.id))
 })
 
@@ -158,14 +167,128 @@ test('"Ver todos" abre com o mesmo encaixe mínimo; fora do alcance, o emprestad
   await repos.importacoes.salvar({ ...importacao!, id: 'outra' })
   render(<Mercado />)
   const sucessor = await screen.findByRole('region', { name: 'Sucessor de Titular Velho' })
-  expect(sucessor).toHaveTextContent('2 jogadores servem. Fora do alcance: 1 pelo salário, 1 por empréstimo em curso.')
+  expect(sucessor).toHaveTextContent('2 jogadores servem e, pela estimativa, cabem na verba. Fora do alcance: 1 pelo salário, 1 por empréstimo em curso.')
   window.location.hash = within(sucessor).getByRole('link', { name: 'Ver todos' }).getAttribute('href')!
   const tabela = await screen.findByRole('table', { name: 'Jogadores encontrados' })
   expect(within(tabela).getAllByRole('rowheader')).toHaveLength(2)
   await userEvent.click(screen.getByRole('checkbox', { name: 'Só quem está ao alcance' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Cabe na verba' }))
   expect(await within(tabela).findByText('Clube Inventado (emprestado)')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Tirar encaixe mínimo' }))
   await waitFor(() => expect(within(tabela).getAllByRole('rowheader')).toHaveLength(5))
+})
+
+/** Troca a base; ela fica em memória enquanto a importação for a mesma. */
+async function trocarBase(jogadores: JogadorSave[], verba = 1_000_000) {
+  await repos.base.salvar({ ...(await repos.base.obter('base'))!, jogadores })
+  const [importacao] = await repos.importacoes.listar()
+  await repos.importacoes.remover(importacao!.id)
+  await repos.importacoes.salvar({ ...importacao!, id: crypto.randomUUID(), verba })
+}
+const RESERVAS = Array.from({ length: 18 }, (_, i) => fora(100 + i, { nome: `Reserva ${i}`, posicoes: ['GK'], overall: 90, clubeId: 50 }))
+const PROMESSA = fora(20, {
+  nome: 'Beto Jovem', posicoes: ['CM'], atributos: atributos(70), nascimento: '2005-01-01', clubeId: 50, contratoAte: 2030, potencial: 74,
+})
+const LIVRE = fora(21, { nome: 'Nilo Livre', posicoes: ['CM'], atributos: atributos(69), clube: null, clubeId: null, liga: null })
+
+test('cada necessidade traz os três caminhos, com preço, e a etiqueta de quem vai crescer', async () => {
+  await trocarBase([...BASE, ...RESERVAS, PROMESSA, LIVRE])
+  render(<Mercado />)
+  const sucessor = await screen.findByRole('region', { name: 'Sucessor de Titular Velho' })
+  const cartoes = within(sucessor).getAllByRole('listitem').filter((li) => li.className === 'sugestao')
+  expect(cartoes.map((c) => within(c).getByRole('heading').textContent)).toEqual(['Édson Prado', 'Nilo Livre', 'Beto Jovem'])
+  expect(cartoes[0]).toHaveTextContent('Cabe na verba')
+  expect(cartoes[0]).toHaveTextContent('Preço: $ 289 a 695 mil, estimativa')
+  expect(cartoes[0]).toHaveTextContent('Custo no primeiro ano: $ 393 a 799 mil')
+  expect(cartoes[1]).toHaveTextContent('Sem taxa')
+  expect(cartoes[1]).toHaveTextContent('Custo no primeiro ano: $ 104 mil, só o salário')
+  expect(cartoes[2]).toHaveTextContent('Custo no primeiro ano: $ 104 mil, só o salário')
+  expect(cartoes[2]).toHaveTextContent('Pedir emprestadoPara crescer')
+  expect(cartoes[2]).toHaveTextContent('O clube pode recusar, e o save não informa se ele está disponível.')
+})
+
+test('o mesmo save importado de novo com outros nomes aparece na hora', async () => {
+  render(<Mercado />)
+  await screen.findByRole('button', { name: 'Édson Prado' })
+  await repos.base.salvar({ ...(await repos.base.obter('base'))!, jogadores: BASE.map((j) => (j.id === 10 ? { ...j, nome: 'Dinho P.' } : j)) })
+  const [importacao] = await repos.importacoes.listar()
+  await repos.importacoes.salvar({ ...importacao!, sha256: 'outro' })
+  expect(await screen.findByRole('button', { name: 'Dinho P.' })).toBeInTheDocument()
+})
+
+test('sem livre dentro do teto, mostra o melhor que a verba paga, com o alerta', async () => {
+  const caro = { ...LIVRE, id: 23, nome: 'Livre Acima', salario: 6000, overall: 74 }
+  await trocarBase([...BASE, caro])
+  render(<Mercado />)
+  const sucessor = await screen.findByRole('region', { name: 'Sucessor de Titular Velho' })
+  const cartao = within(sucessor).getByRole('button', { name: 'Livre Acima' }).closest('li')!
+  expect(cartao).toHaveTextContent('Acima do seu maior salário, de $ 5.000')
+  expect(cartao).toHaveTextContent('Acima do nível atual do elenco: ele pode recusar')
+})
+
+test('caminho sem ninguém diz por quê', async () => {
+  await trocarBase([...BASE, fora(22, { nome: 'Livre Caro', posicoes: ['CM'], atributos: atributos(80), clube: null, clubeId: null, salario: 80_000 })], 1000)
+  render(<Mercado />)
+  const sucessor = await screen.findByRole('region', { name: 'Sucessor de Titular Velho' })
+  expect(sucessor).toHaveTextContent('Ninguém que serve cabe em $ 1.000. O mais barato deve custar $ 336 a 663 mil no primeiro ano.')
+  expect(sucessor).toHaveTextContent('Um serviria, mas o salário de um ano não cabe na verba.')
+  expect(sucessor).toHaveTextContent('Nenhum jovem fora dos 18 melhores do próprio clube atende a esse critério.')
+})
+
+test('o que se gasta depois do save também baixa o limite de salário', async () => {
+  const [importacao] = await repos.importacoes.listar()
+  await repos.importacoes.salvar({ ...importacao!, verbaSalarial: 5000, verba: 260_000 })
+  await new Promise((pronto) => setTimeout(pronto, 5))
+  await registrarTransferencia({
+    ...novoRegistro('jogo', 'manual'), jogadorId: 0, nome: 'Dino', sentido: 'entrada', tipo: 'compra', valor: 104_000,
+    salario: 1000, clube: null, data: '2026-07-01', temporadaId: 't1', janela: 'verao', justificativa: null,
+  })
+  render(<Mercado />)
+  // 104 mil da taxa e 1.000 por semana de salário: 156 mil, uma vez só. São 3 mil por semana a menos.
+  expect(await screen.findByText(/com \$ 104\.000 de verba estimada/)).toBeInTheDocument()
+  expect(screen.getByText(/Salário de até \$ 2\.000 por semana/)).toBeInTheDocument()
+  for (const repo of [repos.transferencias, repos.lancamentos]) await repo.remover((await repo.listar()).map((r) => r.id))
+})
+
+test('a compra registrada tira o jogador dos alvos e o põe no elenco', async () => {
+  await new Promise((pronto) => setTimeout(pronto, 5))
+  const edson = BASE.find((j) => j.id === 10)!
+  await registrarTransferencia({
+    ...novoRegistro('jogo', 'manual'), jogadorId: 10, jogadorChave: chaveJogador(10, edson.nascimento), nome: edson.nome,
+    sentido: 'entrada', tipo: 'compra', valor: 100_000, salario: null, clube: null, data: '2026-07-01', temporadaId: 't1',
+    janela: 'verao', justificativa: null,
+  }, { jogador: edson })
+  render(<Mercado />)
+  expect(await screen.findByText(/com \$ 900\.000 de verba estimada/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Édson Prado' })).not.toBeInTheDocument()
+  // Ele já faz sombra ao titular: não falta mais um sucessor.
+  expect(screen.queryByRole('region', { name: 'Sucessor de Titular Velho' })).not.toBeInTheDocument()
+  for (const repo of [repos.transferencias, repos.lancamentos]) await repo.remover((await repo.listar()).map((r) => r.id))
+})
+
+test('na busca, a verba filtra por padrão, e dá para ver só livres ou só empréstimos', async () => {
+  await trocarBase([...BASE, ...RESERVAS, PROMESSA, LIVRE], 200_000)
+  window.location.hash = '#/mercado/busca?posicao=CM'
+  render(<Mercado />)
+  const tabela = await screen.findByRole('table', { name: 'Jogadores encontrados' })
+  const nomes = () => within(tabela).queryAllByRole('rowheader').map((c) => c.textContent)
+  expect(screen.getByRole('checkbox', { name: 'Cabe na verba' })).toBeChecked()
+  expect(nomes()).toEqual(['Nilo Livre'])
+  expect(within(tabela).getByText('sem custo')).toBeInTheDocument()
+  expect(screen.getByText(/3 pela verba/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Dá para pedir emprestado' }))
+  await waitFor(() => expect(nomes()).toEqual(['Beto Jovem']))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Só sem clube' }))
+  await waitFor(() => expect(nomes()).toEqual(['Nilo Livre']))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Só sem clube' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Cabe na verba' }))
+  await waitFor(() => expect(nomes()).toHaveLength(4))
+  await userEvent.click(within(tabela).getByRole('button', { name: /Preço/ }))
+  const porPreco = ['Nilo Livre', 'Rui Falcão', 'Édson Prado', 'Beto Jovem']
+  await waitFor(() => expect([porPreco, [...porPreco].reverse()]).toContainEqual(nomes()))
+  const primeira = nomes()
+  await userEvent.click(within(tabela).getByRole('button', { name: /Preço/ }))
+  await waitFor(() => expect(nomes()).toEqual([...primeira].reverse()))
 })
 
 test('compara até três na mesma escala, com o titular', async () => {
@@ -178,6 +301,8 @@ test('compara até três na mesma escala, com o titular', async () => {
   const folego = within(tabela).getByRole('row', { name: /fôlego/ })
   expect(within(folego).getAllByRole('cell').map((c) => c.textContent)).toEqual(['60', '72'])
   expect(folego).toHaveTextContent('titular 70')
+  expect(within(tabela).getByRole('row', { name: /^Custo no primeiro ano/ })).toHaveTextContent('$ 393 a 799 mil')
+  expect(within(tabela).getByRole('row', { name: /^Preço/ })).toHaveTextContent('$ 289 a 695 mil, estimativa')
   await userEvent.click(within(tabela).getByRole('button', { name: 'Tirar Édson Prado' }))
   expect(within(tabela).queryByText('Édson Prado')).not.toBeInTheDocument()
 })

@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import type { JogadorSave } from '../../contrato/arquivoSave'
 import {
-  chaveJogador, novoRegistro, type DadosJogador, type Jogador, type Moeda, type Observado, type PesosPorFuncao, type Tatica,
+  chaveJogador, novoRegistro, type DadosJogador, type Importacao, type Jogador, type Moeda, type Observado, type PesosPorFuncao, type Tatica,
 } from '../../dados/modelos'
 import { obterMoeda, obterPesos } from '../../dados/preferencias'
 import { emTransacao, repos } from '../../dados/repositorios'
@@ -10,9 +10,12 @@ import { lerFontesDaVerba } from '../../dados/transferencias'
 import { useRepo } from '../../dados/useRepo'
 import { estaLivre, nomeDe, procurarPorNome, type Contexto } from '../../dominio/busca'
 import { preencherVagas } from '../../dominio/escalacao'
-import { explicarVerba, verbaDaTemporada, type VerbaDaTemporada } from '../../dominio/financas'
+import { explicarVerba, verbaDaTemporada, type FontesDaVerba, type VerbaDaTemporada } from '../../dominio/financas'
 import { FORMACOES, POSICAO, type PosicaoNoCampo } from '../../dominio/formacoes'
+import { jaNaVerba } from '../../dominio/negocios'
+import { SEMANAS_DO_ANO } from '../../dominio/preco'
 import { temporadaMostrada } from '../../dominio/temporada'
+import { dadosDe } from '../elenco/dadosElenco'
 import { FONTES, type ResultadoDeBusca } from '../../estrutura/fontesDeBusca'
 
 const INICIO_DA_CARREIRA = '2026-07-01'
@@ -20,9 +23,11 @@ const INICIO_DA_CARREIRA = '2026-07-01'
 export const chaveDe = (j: DadosJogador) => chaveJogador(j.id, j.nascimento)
 
 // A base tem uns 22 mil jogadores e só muda ao importar: descompactar uma vez basta.
+// O mesmo save pode ser importado de novo com outros nomes: o registro é o mesmo, e o arquivo, outro.
 let baseLida: { importacao: string; jogadores: JogadorSave[] } | null = null
 
-async function lerBase(importacao: string | undefined): Promise<JogadorSave[]> {
+async function lerBase(ultima: Importacao | undefined): Promise<JogadorSave[]> {
+  const importacao = ultima && `${ultima.id}:${ultima.sha256}`
   if (importacao && baseLida?.importacao === importacao) return baseLida.jogadores
   const jogadores = (await repos.base.obter('base'))?.jogadores ?? []
   baseLida = importacao && jogadores.length > 0 ? { importacao, jogadores } : null
@@ -32,6 +37,7 @@ async function lerBase(importacao: string | undefined): Promise<JogadorSave[]> {
 interface Guardado {
   base: JogadorSave[]
   jogadores: Jogador[]
+  elenco: DadosJogador[]
   observados: Observado[]
   tatica: Tatica | null
   pesos: PesosPorFuncao
@@ -44,6 +50,28 @@ interface Guardado {
 
 const porCriacao = (a: { criadoEm: string }, b: { criadoEm: string }) => a.criadoEm.localeCompare(b.criadoEm)
 
+/** O elenco do save com o que foi registrado depois dele: quem chegou não é mais alvo, e quem saiu deixa a vaga. */
+function elencoDeAgora(jogadores: Jogador[], { transferencias, base }: FontesDaVerba): DadosJogador[] {
+  const guardados = new Map(jogadores.map((j) => [j.id, j]))
+  const elenco = new Map(jogadores.filter((j) => j.noElenco).map((j) => [j.id, j]))
+  const pendentes = transferencias
+    .filter((t) => !jaNaVerba(t, t, base))
+    .sort((a, b) => a.data.localeCompare(b.data) || porCriacao(a, b))
+  for (const { jogadorChave, sentido } of pendentes) {
+    const jogador = guardados.get(jogadorChave ?? '')
+    if (!jogador) continue
+    if (sentido === 'entrada') elenco.set(jogador.id, jogador)
+    else elenco.delete(jogador.id)
+  }
+  return [...elenco.values()].map(dadosDe)
+}
+
+/** O que se gasta da verba, em taxa ou em salário, sai também da verba de salários, que é a mesma dividida pelo ano. */
+function salarialDeAgora(salarial: number | null | undefined, verba: VerbaDaTemporada | null) {
+  if (salarial == null || !verba || verba.restante === null || verba.verba === null) return salarial
+  return Math.max(0, Math.round(salarial + (verba.restante - verba.verba) / SEMANAS_DO_ANO))
+}
+
 async function carregar(): Promise<Guardado> {
   const [jogadores, observados, taticas, importacoes, temporadas, pesos, moeda, fontes] = await Promise.all([
     repos.jogadores.listar(), repos.observados.listar(), repos.taticas.listar(), repos.importacoes.listar(),
@@ -51,13 +79,15 @@ async function carregar(): Promise<Guardado> {
   ])
   const ultima = importacoes.sort(porCriacao).at(-1)
   const temporada = temporadaMostrada(temporadas)
+  const verba = temporada && verbaDaTemporada(temporada, fontes)
   return {
-    base: await lerBase(ultima?.id),
+    base: await lerBase(ultima),
     jogadores, observados, pesos, moeda,
+    elenco: elencoDeAgora(jogadores, fontes),
     tatica: taticas.find((t) => t.ativa) ?? null,
     hoje: ultima?.dataCarreira ?? INICIO_DA_CARREIRA,
-    verba: temporada && verbaDaTemporada(temporada, fontes),
-    verbaSalarial: ultima ? ultima.verbaSalarial : null,
+    verba,
+    verbaSalarial: ultima ? salarialDeAgora(ultima.verbaSalarial, verba) : null,
   }
 }
 
@@ -80,7 +110,7 @@ export interface DadosDoMercado {
   verba: number | null
   /** Por que `verba` é uma estimativa; null quando é o número do save. */
   verbaEstimada: string | null
-  /** Por semana, como veio na última importação. */
+  /** Por semana, já com o que foi gasto e recebido depois do save. */
   verbaSalarial: number | null
   /** O save foi importado antes de o site guardar a verba de salários. */
   faltaReimportar: boolean
@@ -108,19 +138,20 @@ export function useMercado(): { dados: DadosDoMercado | undefined; erro: Error |
   // O mesmo para o que define a conta: compara pelo conteúdo, não pela leitura.
   const assinatura = JSON.stringify(
     guardado && [
-      guardado.jogadores.filter((j) => j.noElenco), guardado.tatica, guardado.hoje, guardado.pesos,
+      guardado.elenco, guardado.tatica, guardado.hoje, guardado.pesos, guardado.verba?.restante ?? null,
     ],
   )
   const time = useMemo(() => {
     if (!assinatura) return null
-    const [doElenco, tatica, hoje, pesos] = JSON.parse(assinatura) as [Jogador[], Tatica | null, string, PesosPorFuncao]
-    const elenco = doElenco.map((j) => (j.nomeCorrigido === null ? j.jogador : { ...j.jogador, nome: j.nomeCorrigido }))
+    const [elenco, tatica, hoje, pesos, verba] = JSON.parse(assinatura) as [
+      DadosJogador[], Tatica | null, string, PesosPorFuncao, number | null,
+    ]
     const vagas = FORMACOES[tatica?.formacao ?? '4-4-2']
     const timeEscolhido = tatica !== null && Object.values(tatica.titulares).some((id) => id !== null)
     return {
       elenco, vagas, timeEscolhido,
       titulares: timeEscolhido ? tatica.titulares : preencherVagas(vagas, {}, elenco, pesos),
-      ctx: { hoje, pesos, elencoIds: new Set(elenco.map((j) => j.id)) },
+      ctx: { hoje, pesos, verba, elencoIds: new Set(elenco.map((j) => j.id)) },
     }
   }, [assinatura])
 
@@ -185,7 +216,7 @@ export function corrigirNome(j: DadosJogador, nome: string): Promise<void> {
 /** Para a busca geral (Ctrl+K): elenco, observados e base, pelo nome, sem acento. */
 export async function acharJogadores(termo: string): Promise<ResultadoDeBusca[]> {
   const [base, guardados] = await Promise.all([
-    repos.importacoes.listar().then((lista) => lerBase(lista.sort(porCriacao).at(-1)?.id)), repos.jogadores.listar(),
+    repos.importacoes.listar().then((lista) => lerBase(lista.sort(porCriacao).at(-1))), repos.jogadores.listar(),
   ])
   const porChave = new Map(guardados.map((j) => [j.id, j]))
   const corrigido = (j: DadosJogador) => {

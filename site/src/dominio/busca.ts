@@ -2,9 +2,13 @@
 import type { Posicao } from '../contrato/arquivoSave'
 import type { DadosJogador, Funcao, PesosPorFuncao, Tatica, Titulares } from '../dados/modelos'
 import { atuaNaPosicao, FOLGA_DO_RESERVA, IDADE_DO_SUCESSOR, observar, type Vaga } from './diretor'
+import { podePedirEmprestado } from './emprestimo'
 import { encaixe, explicar, idade, rotuloPotencial } from './encaixe'
 import { POSICAO } from './formacoes'
 import { funcaoDe } from './perfis'
+import { cabeNaVerba, custoNoPrimeiroAno, estaLivre, precoEstimado, SEM_TAXA, type Preco } from './preco'
+
+export { estaLivre }
 
 const TENERIFE = 260
 /** Abaixo disso o encaixe é pouco confiável e o jogador não é sugerido. */
@@ -18,6 +22,8 @@ export interface Contexto {
   hoje: string
   elencoIds: ReadonlySet<number>
   pesos: PesosPorFuncao
+  /** O que resta para contratar. Null ou ausente: não se sabe, e o preço não elimina ninguém. */
+  verba?: number | null
 }
 
 /** Tetos do que o clube consegue, tirados do próprio elenco. `null` não limita. */
@@ -47,6 +53,10 @@ export interface Filtro {
   /** Tem todos. */
   playstyles: string[]
   soLivres: boolean
+  /** Só passa quem dá para pedir emprestado; aí a verba só precisa pagar o salário. */
+  soEmprestimo: boolean
+  /** Esconde quem pode custar mais que a verba no primeiro ano, quando ela é conhecida. */
+  cabeNaVerba: boolean
   /** Só passa quem fica acima disto, com encaixe confiável. */
   encaixeMin: number | null
   /** Esconde quem passa dos tetos e quem está emprestado. */
@@ -56,6 +66,7 @@ export interface Filtro {
 export const FILTRO_VAZIO: Filtro = {
   nome: '', posicao: null, idadeMin: null, idadeMax: null, overallMin: null, potencialMin: null, salarioMax: null,
   clausulaMax: null, contratoAteMax: null, nacionalidadeId: null, liga: null, playstyles: [], soLivres: false,
+  soEmprestimo: false, cabeNaVerba: true,
   encaixeMin: null, alcance: null,
 }
 
@@ -69,21 +80,25 @@ export interface Resultado {
   diferenca: number | null
   idade: number | null
   salarioAcima: boolean
+  /** Null quando não dá para estimar. */
+  preco: Preco | null
+  emprestavel: boolean
 }
 
-/** Quantos o alcance escondeu, cada um contado uma vez. */
+/** Quantos o alcance e a verba esconderam, cada um contado uma vez. */
 export interface Escondidos {
   emprestado: number
   salario: number
   nivel: number
+  verba: number
+  /** Falta dado para estimar o preço, então não se sabe se a verba paga. */
+  semPreco: number
 }
 
 /** A maioria dos nomes não tem acento e pula a parte cara. */
 export const semAcento = (texto: string) =>
   (/[^\x20-\x7e]/.test(texto) ? texto.normalize('NFD').replace(/\p{M}/gu, '') : texto).toLowerCase().trim()
 export const nomeDe = (j: DadosJogador) => j.nome ?? `Jogador ${j.id}`
-/** Sem clube e sem dono. A base do Tenerife tem o clube "Academia". */
-export const estaLivre = (j: DadosJogador) => j.clube === null && j.clubeId === null && j.donoId === null
 
 /** O contrato termina em até doze meses. O save só traz o ano; vale 30 de junho, como no diretor. */
 export function contratoNoFim(j: DadosJogador, hoje: string): boolean {
@@ -106,13 +121,22 @@ const contratavel = (j: DadosJogador, { elencoIds }: Contexto) =>
 const abaixo = (valor: number | null, minimo: number | null) => minimo !== null && (valor === null || valor < minimo)
 const acima = (valor: number | null, maximo: number | null) => maximo !== null && (valor === null || valor > maximo)
 
-function foraDoAlcance(j: DadosJogador, alcance: Alcance, hoje: string): keyof Escondidos | null {
-  if (j.donoId !== null) return 'emprestado'
-  if (alcance.salario !== null && j.salario !== null && j.salario > alcance.salario) return 'salario'
-  if (alcance.overall !== null && j.overall > alcance.overall) return 'nivel'
+/** Por que alguém que a verba não paga ficou de fora. */
+const semVerba = (j: DadosJogador, preco: Preco | null): keyof Escondidos =>
+  j.donoId !== null ? 'emprestado' : preco ? 'verba' : 'semPreco'
+
+/** O que nele passa dos tetos do clube. */
+export type AlertaDeAlcance = 'salario' | 'nivel'
+function acimaDoAlcance(j: DadosJogador, alcance: Alcance, hoje: string): AlertaDeAlcance[] {
+  const salario = alcance.salario !== null && j.salario !== null && j.salario > alcance.salario
   const promessa = alcance.potencial !== null && j.potencial !== null && j.potencial > alcance.potencial
-  return promessa && rotuloPotencial(j, hoje) === 'margem' ? 'nivel' : null
+  const nivel =
+    (alcance.overall !== null && j.overall > alcance.overall) || (promessa && rotuloPotencial(j, hoje) === 'margem')
+  return [...(salario ? ['salario' as const] : []), ...(nivel ? ['nivel' as const] : [])]
 }
+
+const foraDoAlcance = (j: DadosJogador, alcance: Alcance, hoje: string): keyof Escondidos | null =>
+  j.donoId !== null ? 'emprestado' : (acimaDoAlcance(j, alcance, hoje)[0] ?? null)
 
 /** `referencia` é com quem cada um é comparado, na posição do filtro. Sem posição no filtro, não há comparação. */
 export function buscar(
@@ -125,7 +149,7 @@ export function buscar(
   const nome = semAcento(filtro.nome)
   const notaDaReferencia = referencia && filtro.posicao ? encaixe(referencia, funcaoDe(filtro.posicao), pesos).nota : null
   const resultados: Resultado[] = []
-  const escondidos: Escondidos = { emprestado: 0, salario: 0, nivel: 0 }
+  const escondidos: Escondidos = { emprestado: 0, salario: 0, nivel: 0, verba: 0, semPreco: 0 }
 
   for (const j of base) {
     if (!contratavel(j, ctx)) continue
@@ -143,9 +167,17 @@ export function buscar(
     const { nota, confianca } = posicao ? encaixe(j, funcaoDe(posicao), pesos) : { nota: null, confianca: 0 }
     if (filtro.encaixeMin !== null && (nota === null || nota <= filtro.encaixeMin || confianca < CONFIANCA_MINIMA)) continue
 
+    const emprestavel = podePedirEmprestado(j, base, hoje)
+    if (filtro.soEmprestimo && !emprestavel) continue
+
     const motivoDeEsconder = filtro.alcance && foraDoAlcance(j, filtro.alcance, hoje)
     if (motivoDeEsconder) {
       escondidos[motivoDeEsconder]++
+      continue
+    }
+    const preco = precoEstimado(j, hoje)
+    if (filtro.cabeNaVerba && ctx.verba != null && cabeNaVerba(filtro.soEmprestimo ? SEM_TAXA : preco, j.salario, ctx.verba) !== 'maximo') {
+      escondidos[semVerba(j, preco)]++
       continue
     }
     resultados.push({
@@ -156,6 +188,8 @@ export function buscar(
       diferenca: nota === null || notaDaReferencia === null ? null : nota - notaDaReferencia,
       idade: anos,
       salarioAcima: filtro.salarioMax !== null && j.salario !== null && j.salario > filtro.salarioMax,
+      preco,
+      emprestavel,
     })
   }
   return { resultados, escondidos }
@@ -269,13 +303,31 @@ export function necessidades(elenco: DadosJogador[], titulares: Titulares, vagas
   return lista
 }
 
-/** Por que este nome foi escolhido entre os que servem. `alternativa` ocupa a vaga de um caminho sem ninguém. */
-export type Caminho = 'encaixe' | 'contrato' | 'futuro' | 'alternativa'
-export type Sugestao = Resultado & { caminho: Caminho }
+/** Os três jeitos de trazer alguém agora: pagar o que cabe na verba, assinar com quem está livre ou pedir emprestado. */
+export const CAMINHOS = ['verba', 'livre', 'emprestimo'] as const
+export type Caminho = (typeof CAMINHOS)[number]
+/**
+ * `apertado`: ninguém cabe pelo preço máximo, e este cabe só pelo valor central da estimativa. `alertas`: o que nele
+ * passa dos tetos, quando nenhum livre fica dentro deles.
+ */
+export type Sugestao = Resultado & { caminho: Caminho; apertado: boolean; alertas: AlertaDeAlcance[] }
+
+/** Um caminho sem ninguém, com o que se sabe para dizer por quê. */
+export interface Falta {
+  caminho: Caminho
+  /** Quem servia já foi sugerido em outra necessidade. */
+  jaSugerido: boolean
+  /** Quantos serviriam se não fosse o limite de salário ou de nível. */
+  foraDoAlcance: number
+  /** Quantos serviriam se a verba pagasse o primeiro ano. */
+  foraDaVerba: number
+  /** O menor custo do primeiro ano entre os que a verba não paga. */
+  menorCusto: Preco | null
+}
 
 /**
- * Até três nomes que resolvem a necessidade, por caminhos diferentes: o maior encaixe, o melhor entre os livres e
- * os de contrato no fim, e o de maior potencial que ainda pode crescer. Caminho sem ninguém vira uma alternativa.
+ * Até três nomes que resolvem a necessidade, o de maior encaixe em cada caminho. `total` é quantos a verba cobre,
+ * o mesmo que "Ver todos" mostra. Sem a verba, o caminho dela traz o maior encaixe entre os que têm clube.
  */
 export function sugerir(
   base: DadosJogador[],
@@ -283,28 +335,64 @@ export function sugerir(
   alcance: Alcance | null,
   ctx: Contexto,
   jaSugeridos: ReadonlySet<number> = new Set(),
-): { sugestoes: Sugestao[]; total: number; escondidos: Escondidos } {
-  const filtro = { ...FILTRO_VAZIO, posicao, idadeMax, encaixeMin: minimo ?? 0, alcance }
-  const { resultados, escondidos } = buscar(base, filtro, referencia, ctx)
-  const servem = resultados
-    .sort((a, b) => b.nota! - a.nota!)
-  const disponiveis = servem.filter((r) => !jaSugeridos.has(r.jogador.id))
-  const sugestoes: Sugestao[] = []
-  const pegar = (caminho: Caminho, lista: Resultado[]) => {
-    const achado = lista.find((r) => !sugestoes.some((s) => s.jogador.id === r.jogador.id))
-    if (achado) sugestoes.push({ ...achado, caminho })
+): { sugestoes: Sugestao[]; faltas: Falta[]; total: number; escondidos: Escondidos } {
+  const { verba } = ctx
+  const filtro = { ...FILTRO_VAZIO, posicao, idadeMax, encaixeMin: minimo ?? 0, cabeNaVerba: false, alcance }
+  const { resultados: servem, escondidos } = buscar(base, filtro, referencia, ctx)
+  servem.sort((a, b) => b.nota! - a.nota!)
+  /** O que se paga ao clube: do livre e do emprestado, nada. */
+  const taxa = (r: Resultado, caminho: Caminho) => (caminho === 'verba' ? r.preco : SEM_TAXA)
+  const cabe = (r: Resultado, caminho: Caminho) =>
+    verba == null ? (taxa(r, caminho) ? 'maximo' : null) : cabeNaVerba(taxa(r, caminho), r.jogador.salario, verba)
+  const cobertos = verba == null ? servem : servem.filter((r) => cabe(r, 'verba') === 'maximo')
+  const compravel = (r: Resultado) => !estaLivre(r.jogador) && r.jogador.donoId === null
+  // Um livre acima dos tetos ainda pode aceitar: ele aparece com o alerta quando não há outro.
+  const livres = () =>
+    buscar(base, { ...filtro, alcance: null, soLivres: true }, referencia, ctx).resultados.sort((a, b) => b.nota! - a.nota!)
+  const doCaminho: Record<Caminho, () => Resultado[]> = {
+    verba: () => servem.filter(compravel),
+    livre: () => {
+      const todos = alcance ? livres() : servem.filter((r) => estaLivre(r.jogador))
+      const alertas = (r: Resultado) => (alcance ? acimaDoAlcance(r.jogador, alcance, ctx.hoje).length : 0)
+      return [...todos.filter((r) => alertas(r) === 0), ...todos.filter((r) => alertas(r) > 0)]
+    },
+    emprestimo: () => servem.filter((r) => r.emprestavel),
   }
-  pegar('encaixe', disponiveis)
-  pegar('contrato', disponiveis.filter((r) => estaLivre(r.jogador) || contratoNoFim(r.jogador, ctx.hoje)))
-  pegar(
-    'futuro',
-    disponiveis
-      .filter((r) => rotuloPotencial(r.jogador, ctx.hoje) === 'margem' && r.jogador.potencial! > r.jogador.overall)
-      .sort((a, b) => b.jogador.potencial! - a.jogador.potencial! || b.nota! - a.nota!),
-  )
-  while (sugestoes.length < Math.min(3, disponiveis.length)) pegar('alternativa', disponiveis)
-  return { sugestoes, total: servem.length, escondidos }
+
+  const sugestoes: Sugestao[] = []
+  const faltas: Falta[] = []
+  for (const caminho of CAMINHOS) {
+    const candidatos = doCaminho[caminho]()
+    const pagaveis = candidatos.filter((r) => cabe(r, caminho) !== null)
+    const novos = pagaveis.filter((r) => !jaSugeridos.has(r.jogador.id) && !sugestoes.some((s) => s.jogador.id === r.jogador.id))
+    const noMaximo = novos.find((r) => cabe(r, caminho) === 'maximo')
+    const achado = noMaximo ?? novos[0]
+    if (achado) {
+      const alertas = caminho === 'livre' && alcance ? acimaDoAlcance(achado.jogador, alcance, ctx.hoje) : []
+      sugestoes.push({ ...achado, caminho, apertado: !noMaximo, alertas })
+      continue
+    }
+    const vazio = candidatos.length === 0
+    const custos = candidatos.flatMap((r) => custoNoPrimeiroAno(taxa(r, caminho), r.jogador.salario ?? 0) ?? [])
+    faltas.push({
+      caminho,
+      jaSugerido: pagaveis.length > 0,
+      // O livre acima dos tetos já entrou entre os candidatos.
+      foraDoAlcance: !vazio || !alcance || caminho === 'livre' ? 0
+        : buscar(base, { ...filtro, alcance: null, soEmprestimo: caminho === 'emprestimo' }, referencia, ctx).resultados.filter(compravel).length,
+      foraDaVerba: pagaveis.length > 0 ? 0 : candidatos.length,
+      menorCusto: pagaveis.length > 0 ? null : (custos.sort((a, b) => a.valor - b.valor)[0] ?? null),
+    })
+  }
+  const pagos = new Set(cobertos)
+  for (const r of servem) if (!pagos.has(r)) escondidos[semVerba(r.jogador, r.preco)]++
+  return { sugestoes, faltas, total: cobertos.length, escondidos }
 }
+
+/** Jovem que ainda deve subir bastante. */
+const MARGEM_PARA_CRESCER = 5
+export const temMuitoACrescer = (j: DadosJogador, hoje: string) =>
+  rotuloPotencial(j, hoje) === 'margem' && j.potencial! - j.overall >= MARGEM_PARA_CRESCER
 
 export const umaCasa = (valor: number) => valor.toFixed(1).replace('.', ',')
 export const comSinal = (valor: number | string) => String(valor).replace(/^-/, '−').replace(/^(?=[1-9]|0,[1-9])/, '+')

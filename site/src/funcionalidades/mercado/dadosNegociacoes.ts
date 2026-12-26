@@ -36,7 +36,7 @@ export async function carregarNegociacoes(): Promise<DadosDasNegociacoes> {
   )
   return {
     transferencias, alertas, temporadas, moeda, filosofia,
-    verba: baseDaVerba(importacoes, jogadores, base?.jogadores ?? [], transferencias),
+    verba: baseDaVerba(importacoes, jogadores, base?.jogadores ?? [], transferencias, base?.nomesAntigos),
     elenco: doElenco.map(dadosDe).sort((a, b) => (a.nome ?? '').localeCompare(b.nome ?? '', 'pt-BR')),
     deFora: [...jogadores.filter((j) => !noElenco.has(j.id)).map(dadosDe), ...daBase],
     hoje: importacoes.map((i) => i.dataCarreira).sort().at(-1) ?? PRIMEIRA_TEMPORADA,

@@ -52,14 +52,18 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
   const mudancas = useMemo(() => (dados ? maioresMudancas(dados.fotos, dados.temporadaId) : []), [dados])
 
   const temJogos = dados?.partidas.some((p) => p.temporadaId === dados.temporadaId && p.atuacoes.length > 0) ?? false
+  // Antes do primeiro jogo oficial, os números que existem são os da pré-temporada.
+  const soAmistosos = temJogos && !dados!.jogosNaTabela[dados!.temporadaId] &&
+    !dados!.partidas.some((p) => p.temporadaId === dados!.temporadaId && p.tipo !== 'amistoso' && p.atuacoes.length > 0)
   const base = useMemo(() => {
     if (!dados) return VAZIO
     const mudancaDe = new Map(mudancas.map((m) => [m.jogadorChave, m.diferenca]))
     return doElenco.map((registro): Linha => {
       const j = dadosDe(registro)
       const ref = { jogadorId: registro.jogadorId, jogadorChave: registro.id }
-      const { total } = resumoTemporada(ref, dados.partidas, dados.temporadaId)
-      const parcial = totaisParciais(ref, fontesDosTotais(dados, dados.temporadaId)).oficiais
+      const resumo = resumoTemporada(ref, dados.partidas, dados.temporadaId)
+      const total = soAmistosos && resumo.amistosos ? resumo.amistosos : resumo.total
+      const parcial = totaisParciais(ref, fontesDosTotais(dados, dados.temporadaId))[soAmistosos ? 'amistosos' : 'oficiais']
       // Zero só quando se sabe que é zero.
       const semDado = !temJogos || (total.jogos === 0 && parcial)
       return {
@@ -68,11 +72,12 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
         posicoes: j.posicoes.map((p) => POSICAO[p].sigla).join(', ') || null,
         idade: idade(j, dados.hoje), potencial: j.potencial, cresce: rotuloPotencial(j, dados.hoje) === 'margem',
         salario: j.salario, contrato: j.contratoAte,
-        jogos: semDado ? null : total.jogos, gols: semDado ? null : total.gols, nota: total.nota, parcial,
+        jogos: semDado ? null : total.jogos, gols: semDado ? null : total.gols,
+        assistencias: semDado ? null : total.assistencias, nota: total.nota, parcial,
         encaixe: null, diferenca: null, poucosDados: false, titular: false,
       }
     })
-  }, [dados, doElenco, mudancas, temJogos])
+  }, [dados, doElenco, mudancas, temJogos, soAmistosos])
 
   const linhas = useMemo(() => {
     if (!aberta) return base
@@ -247,8 +252,10 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
           />
           {!aberta && naTemporada && (
             <p className="nota-de-rodape">
-              {desde && `Evolução do overall desde ${dataCurta(desde)}. `}
-              {temJogos && 'Jogos, gols e nota: só jogos oficiais do save.'}
+              {desde && !estreita && `Evolução do overall desde ${dataCurta(desde)}. `}
+              {soAmistosos
+                ? 'Jogos, gols, assistências e nota dos amistosos do save. Com o primeiro jogo oficial, só os oficiais contam aqui.'
+                : temJogos && 'Jogos, gols, assistências e nota: só jogos oficiais do save. Os amistosos ficam na ficha de cada jogador.'}
             </p>
           )}
           {!aberta && !naTemporada && base.some((l) => l.cresce) && (

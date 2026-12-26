@@ -4,6 +4,7 @@ import { encaixe, idade } from '../../dominio/encaixe'
 import { POSICAO } from '../../dominio/formacoes'
 import { NOMES_ATRIBUTOS } from '../../dominio/nomesAtributos'
 import { funcaoDe } from '../../dominio/perfis'
+import { precoEstimado } from '../../dominio/preco'
 import type { Atributo } from '../../contrato/arquivoSave'
 import { Vazio } from '../../estrutura/Pagina'
 import { Botao, BotaoLink } from '../../ui/Botao'
@@ -11,7 +12,7 @@ import { formatarDinheiro } from '../../ui/dinheiro'
 import { Valor } from '../../ui/Valor'
 import type { DadosDoMercado } from './dadosMercado'
 import type { Alvo } from './Melhores'
-import { Controle, descreverClube, descreverPotencial, POSICOES_DE_BUSCA } from './partes'
+import { Controle, descreverClube, descreverCusto, descreverPotencial, descreverPreco, POSICOES_DE_BUSCA, SOBRE_O_PRECO } from './partes'
 
 interface Propriedades {
   dados: DadosDoMercado
@@ -109,6 +110,8 @@ export function Comparar({ dados, ids, posicao: escolhida, aoMudarPosicao, contr
               ['Idade', (j) => idade(j, ctx.hoje)],
               ['Overall', (j) => j.overall],
               ['Potencial', (j) => descreverPotencial(j, ctx.hoje)],
+              ['Preço', (j) => descreverPreco(j, precoEstimado(j, ctx.hoje), moeda)],
+              ['Custo no primeiro ano', (j) => descreverCusto(j, precoEstimado(j, ctx.hoje), moeda)],
               ['Salário por semana', (j) => formatarDinheiro(j.salario, moeda)],
               ['Contrato até', (j) => (estaLivre(j) ? 'livre' : j.contratoAte)],
               ['Clube', descreverClube],
@@ -121,6 +124,7 @@ export function Comparar({ dados, ids, posicao: escolhida, aoMudarPosicao, contr
           </tbody>
         </table>
       </div>
+      <p className="mercado-sobre-o-preco">{SOBRE_O_PRECO}</p>
     </>
   )
 }

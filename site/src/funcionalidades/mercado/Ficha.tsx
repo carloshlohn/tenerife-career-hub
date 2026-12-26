@@ -3,7 +3,9 @@ import type { DadosJogador } from '../../dados/modelos'
 import { CONFIANCA_MINIMA, nomeDe, playstylesUteis, referenciaDe, umaCasa } from '../../dominio/busca'
 import { encaixe, explicar, idade } from '../../dominio/encaixe'
 import { POSICAO } from '../../dominio/formacoes'
+import { podePedirEmprestado } from '../../dominio/emprestimo'
 import { funcaoDe } from '../../dominio/perfis'
+import { precoEstimado } from '../../dominio/preco'
 import { Botao } from '../../ui/Botao'
 import { formatarDinheiro } from '../../ui/dinheiro'
 import { Painel } from '../../ui/Painel'
@@ -13,7 +15,7 @@ import {
 import type { Alvo } from './Melhores'
 import { PRIORIDADES } from './Observados'
 import { PAISES } from './paises'
-import { CampoNumero, clubeDe, contraQuem, Controle, descreverContrato, descreverPotencial, porSemana, siglas } from './partes'
+import { CampoNumero, clubeDe, contraQuem, Controle, comoCabe, descreverContrato, descreverCusto, descreverPotencial, descreverPreco, porSemana, siglas, SOBRE_O_PRECO } from './partes'
 
 interface Propriedades {
   dados: DadosDoMercado
@@ -24,7 +26,7 @@ interface Propriedades {
 
 /** Tudo sobre um alvo: o encaixe explicado, os dados do jogo e o que o usuário anota sobre ele. */
 export function Ficha({ dados, jogador: j, alvo, aoFechar }: Propriedades) {
-  const { elenco, titulares, vagas, ctx, moeda, verba, verbaEstimada, observados } = dados
+  const { base, elenco, titulares, vagas, ctx, moeda, verba, verbaEstimada, observados } = dados
   const posicao = alvo.posicao ?? j.posicoes[0] ?? null
   const guardado = observados.get(chaveDe(j))
   const [campos, setCampos] = useState<CamposDoObservado>(() =>
@@ -55,6 +57,8 @@ export function Ficha({ dados, jogador: j, alvo, aoFechar }: Propriedades) {
   const doTitular = posicao && titular ? encaixe(titular, funcaoDe(posicao), ctx.pesos).nota : null
   const uteis = playstylesUteis(j, posicao)
   const anos = idade(j, ctx.hoje)
+  const preco = precoEstimado(j, ctx.hoje)
+  const suaVerba = verba !== null && `sua verba${verbaEstimada ? ' estimada' : ''} de ${formatarDinheiro(verba, moeda)}`
   const mudar = (mudanca: Partial<CamposDoObservado>) => {
     setCampos({ ...campos, ...mudanca })
     setAviso(null)
@@ -98,12 +102,20 @@ export function Ficha({ dados, jogador: j, alvo, aoFechar }: Propriedades) {
           {j.donoId !== null && <><dt>Empréstimo</dt><dd>emprestado ao clube atual</dd></>}
           <dt>Salário</dt><dd>{porSemana(j.salario, moeda).replace(/^salário /, '')}</dd>
           <dt>Cláusula</dt><dd>{formatarDinheiro(j.clausula, moeda)}</dd>
-          <dt>Preço</dt><dd>ver no jogo{verba !== null && `; sua verba ${verbaEstimada ? 'estimada ' : ''}é ${formatarDinheiro(verba, moeda)}`}</dd>
+          <dt>Preço</dt><dd>{descreverPreco(j, preco, moeda)}</dd>
+          <dt>Custo no primeiro ano</dt><dd>
+            {descreverCusto(j, preco, moeda)}
+            {suaVerba && preco && j.salario !== null && `; ${comoCabe(j, preco, verba)} ${suaVerba}`}
+          </dd>
           <dt>Idade</dt><dd>{anos === null ? 'não informada' : `${anos} anos`}</dd>
           <dt>Posições</dt><dd>{siglas(j) || 'não informadas'}</dd>
           <dt>Overall</dt><dd>{j.overall}, {descreverPotencial(j, ctx.hoje)}</dd>
           <dt>País</dt><dd>{PAISES.get(j.nacionalidadeId ?? NaN) ?? 'não informado'}</dd>
         </dl>
+        {preco && <p className="mercado-sobre-o-preco">{SOBRE_O_PRECO}</p>}
+        {podePedirEmprestado(j, base, ctx.hoje) && (
+          <p>Dá para pedir emprestado: é jovem e está fora dos 18 melhores do clube. Ele pode recusar, e o save não informa se o jogador está disponível.</p>
+        )}
         <form id="observar" onSubmit={salvar}>
           <h3>{guardado ? 'Você está observando' : 'Observar'}</h3>
           <Controle rotulo="Prioridade">

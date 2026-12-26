@@ -35,7 +35,7 @@ export async function lerBaseDaVerba(): Promise<BaseDaVerba> {
   const [importacoes, jogadores, base, registros] = await Promise.all([
     repos.importacoes.listar(), repos.jogadores.listar(), repos.base.obter('base'), repos.transferencias.listar(),
   ])
-  return baseDaVerba(importacoes, jogadores, base?.jogadores ?? [], registros)
+  return baseDaVerba(importacoes, jogadores, base?.jogadores ?? [], registros, base?.nomesAntigos)
 }
 
 /** O que `verbaDaTemporada` usa. A base de jogadores só é lida se algum registro não diz se a verba já o conta. */

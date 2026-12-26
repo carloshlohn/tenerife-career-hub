@@ -1,7 +1,7 @@
 // Recordes calculados só do que está registrado, em jogos oficiais.
 import type { Partida } from '../../dados/modelos'
 import { emOrdemDeJogo, jaJogada, resultadoDe, type Jogado } from '../../dominio/mar'
-import { golsPorJogador } from './dadosHistoria'
+import { golsPorJogador } from '../../dados/cronica'
 
 export interface Recordes {
   jogos: number

@@ -3,6 +3,7 @@ import type { JogadorSave } from '../contrato/arquivoSave'
 import {
   chaveJogador,
   novoRegistro,
+  type Base,
   type Classificacao,
   type DadosJogador,
   type Foto,
@@ -39,7 +40,7 @@ export interface EstadoCarreira {
   lancamentos: Lancamento[]
   partidas: Partida[]
   /** A base da importação anterior, que diz de onde veio quem chega. */
-  baseAnterior: { dataCarreira: string; jogadores: JogadorSave[] } | null
+  baseAnterior: Pick<Base, 'dataCarreira' | 'jogadores' | 'nomesAntigos'> | null
   /** `id` da versão de sliders em uso, gravada nas partidas novas. */
   sliderVersaoId: string | null
 }
@@ -85,10 +86,13 @@ export function ligacoesValendo(
   )
 }
 
-/** Liga cada proposta ao negócio digitado que ela parece repetir. */
-function ligar(propostas: Transferencia[], registradas: Transferencia[]): Record<string, Ligacao> {
+/** Liga cada proposta ao negócio digitado que ela parece repetir. `nomesDe` traz os outros nomes do jogador dela. */
+function ligar(
+  propostas: Transferencia[], registradas: Transferencia[], nomesDe: ReadonlyMap<string, string[]>,
+): Record<string, Ligacao> {
   const achados = propostas.map((p) => {
-    const parecidos = registrosParecidos(p, registradas).filter(({ t }) => t.entrada === 'manual')
+    const outros = (chave: string | undefined) => (chave === p.jogadorChave ? (nomesDe.get(p.id) ?? []) : [])
+    const parecidos = registrosParecidos(p, registradas, outros).filter(({ t }) => t.entrada === 'manual')
     // Havendo um nome que bate, o que só divide o sobrenome nem entra na conta.
     const certos = parecidos.filter((x) => x.certo)
     return { p, parecidos: certos.length > 0 ? certos : parecidos }
@@ -113,10 +117,12 @@ export interface Previa {
   primeira: boolean
   /** O save é anterior à última importação. */
   saveAntigo: boolean
-  /** O mesmo arquivo da última importação. */
+  /** O mesmo save da última importação, talvez lido de novo só com outros nomes. */
   repetida: boolean
   /** Repetida, mas traz verbas que a importação guardada não tem. */
   completaVerbas: boolean
+  /** Quantos jogadores ganham ou mudam de nome, fora os corrigidos pelo usuário. */
+  nomes: { total: number; elenco: number }
   mudancas: Mudanca[]
   chegadas: Movimento[]
   saidas: Movimento[]
@@ -166,15 +172,25 @@ export function donoDoId(jogadores: JogadorSave[], guardados: Jogador[]): (id: n
 
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+/** O nome fica fora: ele muda com o leitor, não com o jogo, e a prévia o conta à parte. */
 function mudancasDe(antes: DadosJogador, depois: DadosJogador): Mudanca[] {
   const { id } = depois
-  const campos = (Object.keys(depois) as (keyof DadosJogador)[]).filter((c) => c !== 'id' && c !== 'atributos')
+  const campos = (Object.keys(depois) as (keyof DadosJogador)[]).filter((c) => c !== 'id' && c !== 'nome' && c !== 'atributos')
   return [
     ...campos.map((c) => ({ id, campo: c as string, antes: antes[c], depois: depois[c] })),
     ...(Object.keys(depois.atributos) as (keyof DadosJogador['atributos'])[]).map((a) => ({
       id, campo: a as string, antes: antes.atributos[a], depois: depois.atributos[a],
     })),
   ].filter((m) => !igual(m.antes, m.depois))
+}
+
+/** Se, fora os nomes, os jogadores são os mesmos, com os mesmos dados. */
+function mesmosJogadores(antes: JogadorSave[], depois: JogadorSave[]): boolean {
+  const porId = new Map(antes.map((j) => [j.id, j]))
+  return antes.length === depois.length && depois.every((j) => {
+    const antigo = porId.get(j.id)
+    return antigo !== undefined && mudancasDe(antigo, j).length === 0
+  })
 }
 
 type Vinculo = 'nosso' | 'recebido' | 'cedido' | 'fora'
@@ -341,25 +357,33 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
   const chegadas: Movimento[] = []
   const saidas: Movimento[] = []
   const propostas: Transferencia[] = []
+  const outrosNomes = new Map<string, string[]>()
 
   const janelas = ultima && !saveAntigo ? janelasEntre(ultima.dataCarreira, hoje) : []
-  function propor(j: DadosJogador, jogadorChave: string, nome: string, negocio: Negocio) {
+  function propor(j: DadosJogador, jogadorChave: string, nome: string, negocio: Negocio, nomeAntigo: string | null = null) {
+    // O usuário pode ter digitado o nome que o jogo mostrava antes ou o que o save traz agora.
+    const nomes = [...new Set(
+      [nome, j.nome, nomeAntigo, ...(guardados.get(jogadorChave)?.apelidos ?? []), ...(baseAnterior?.nomesAntigos?.[jogadorChave] ?? [])]
+        .filter((n) => n !== null),
+    )]
     // Vale a última do jogador nas janelas: vendido e recomprado, uma nova venda é outra.
     const registradas = atual.transferencias.filter(
       (t) =>
         janelas.includes(chaveDaJanela(t.data, t.janela)) &&
         (t.jogadorChave && t.jogadorId >= 0
           ? t.jogadorChave === jogadorChave
-          : t.jogadorId === j.id || (t.nome !== null && semAcento(t.nome) === semAcento(nome))),
+          : t.jogadorId === j.id || nomes.some((n) => t.nome !== null && semAcento(t.nome) === semAcento(n))),
     )
     const ultimaDele = registradas.sort(porDataDeRegistro).at(-1)
     // O empréstimo já registrado não é a venda ou a compra que veio depois dele.
     const outroNegocio = ultimaDele?.tipo === 'emprestimo' && negocio.tipo !== 'emprestimo'
     if (ultimaDele?.sentido === negocio.sentido && !outroNegocio) return
+    // Estável entre a prévia e a gravação; ao registrar, a transferência ganha um id próprio.
+    const id = `proposta:${jogadorChave}:${negocio.sentido}`
+    outrosNomes.set(id, nomes)
     propostas.push({
       ...novoRegistro('jogo', 'importada'),
-      // Estável entre a prévia e a gravação; ao registrar, a transferência ganha um id próprio.
-      id: `proposta:${jogadorChave}:${negocio.sentido}`,
+      id,
       jogadorId: j.id,
       jogadorChave,
       nome,
@@ -387,7 +411,7 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     if (de === para) return null
     const negocio = negocioDe(de, para, antes, depois, hoje, nomeDoClube)
     if (negocio === null || typeof negocio === 'string') return negocio
-    propor(depois, chaveDe(depois), nomeDoJogador(comNome(depois, antes), guardado?.nomeCorrigido), negocio)
+    propor(depois, chaveDe(depois), nomeDoJogador(comNome(depois, antes), guardado?.nomeCorrigido), negocio, antigos.get(depois.id)?.nome ?? antes.nome)
     return null
   }
 
@@ -476,7 +500,17 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
   // Ao voltar, o que veio depois do save é arquivado e não se completa.
   const depois = veioDepoisDe(atual.importacoes, hoje, cabecalho.sha256)
   const completaveis = saveAntigo ? atual.transferencias.filter((t) => !depois(t)) : atual.transferencias
-  const repetida = ultima?.sha256 === cabecalho.sha256
+  const mesmoSave =
+    ultima !== null && ultima.dataCarreira === hoje && ultima.estatisticasLidas === dados.estatisticasLidas &&
+    igual(ultima.incompletos, dados.incompletos) && VERBAS.every((v) => ultima[v] == null || ultima[v] === dados[v]) &&
+    [mudancas, chegadas, saidas, ...Object.values(partidas)].every((lista) => lista.length === 0) &&
+    (!baseAnterior || mesmosJogadores(baseAnterior.jogadores, doSave))
+  const repetida = ultima !== null && (ultima.sha256 === cabecalho.sha256 || mesmoSave)
+  const renomeados = doSave.filter((j) => {
+    const guardado = guardados.get(chaveDe(j))
+    const antigo = guardado?.jogador ?? antigos.get(j.id)
+    return antigo && chaveDe(antigo) === chaveDe(j) && j.nome !== null && j.nome !== antigo.nome && !guardado?.nomeCorrigido
+  })
 
   return {
     arquivo,
@@ -485,11 +519,12 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     saveAntigo,
     repetida,
     completaVerbas: repetida && VERBAS.some((v) => ultima[v] == null && dados[v] !== null),
+    nomes: { total: renomeados.length, elenco: renomeados.filter((j) => elencoIds.has(j.id)).length },
     mudancas,
     chegadas,
     saidas,
     propostas,
-    ligacoes: ligar([...propostas, ...propostasDaVolta], completaveis),
+    ligacoes: ligar([...propostas, ...propostasDaVolta], completaveis, outrosNomes),
     propostasDaVolta,
     temporadasSemFim: saveAntigo ? [] : semFimAoChegarEm(atual, hoje),
     partidas,

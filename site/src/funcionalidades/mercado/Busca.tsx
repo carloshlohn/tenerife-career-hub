@@ -14,7 +14,7 @@ import { Tabela, type Coluna, type Ordem } from '../../ui/Tabela'
 import type { DadosDoMercado } from './dadosMercado'
 import type { Alvo } from './Melhores'
 import { PAISES } from './paises'
-import { CampoNumero, clubeDe, Controle, descreverClube, descreverEscondidos, inteiro, POSICOES_DE_BUSCA, siglas } from './partes'
+import { CampoNumero, clubeDe, Controle, descreverClube, descreverCusto, descreverEscondidos, descreverPreco, faixaDe, inteiro, POSICOES_DE_BUSCA, siglas } from './partes'
 
 export const MAXIMO_COMPARADOS = 3
 export type FiltroDaTela = Omit<Filtro, 'alcance'>
@@ -44,6 +44,7 @@ const VALORES = {
   idade: (r: Resultado) => r.idade,
   overall: (r: Resultado) => r.jogador.overall,
   potencial: (r: Resultado) => r.jogador.potencial,
+  preco: (r: Resultado) => r.preco?.valor ?? null,
   salario: (r: Resultado) => r.jogador.salario,
   contrato: (r: Resultado) => (estaLivre(r.jogador) ? 0 : r.jogador.contratoAte),
   clube: (r: Resultado) => clubeDe(r.jogador),
@@ -95,6 +96,10 @@ function colunasDe(
           : <>pico {j.potencial}</>,
     },
     {
+      chave: 'preco', titulo: 'Preço', valor: VALORES.preco, numerica: true, largura: 140,
+      celula: (r) => <span title={`${descreverPreco(r.jogador, r.preco, moeda)}. Custo no primeiro ano: ${descreverCusto(r.jogador, r.preco, moeda)}`}>{faixaDe(r.preco!, moeda)}</span>,
+    },
+    {
       chave: 'salario', titulo: 'Salário', valor: VALORES.salario, numerica: true, largura: 124,
       celula: (r) =>
         r.salarioAcima
@@ -130,7 +135,7 @@ export function Busca(props: Propriedades) {
   const { ligas, paises, playstyles } = useMemo(() => opcoesDe(base), [base])
   const maisFiltros = [
     filtro.idadeMin, filtro.potencialMin, filtro.clausulaMax, filtro.contratoAteMax, filtro.nacionalidadeId, filtro.liga,
-  ].filter((v) => v !== null).length + filtro.playstyles.length + Number(filtro.soLivres)
+  ].filter((v) => v !== null).length + filtro.playstyles.length
   const limpo = JSON.stringify({ ...filtro, alcance: null }) === JSON.stringify(FILTRO_VAZIO)
   const nomes = comparados.flatMap((id) => porId.get(id) ?? []).map(nomeDe)
 
@@ -154,6 +159,25 @@ export function Busca(props: Propriedades) {
           <CampoNumero rotulo="Idade até" valor={filtro.idadeMax} aoMudar={(idadeMax) => mudar({ idadeMax })} />
           <CampoNumero rotulo="Overall desde" valor={filtro.overallMin} aoMudar={(overallMin) => mudar({ overallMin })} />
           <CampoNumero dinheiro rotulo="Salário até" valor={filtro.salarioMax} aoMudar={(salarioMax) => mudar({ salarioMax })} />
+        </div>
+        <div className="mercado-marcas">
+          {ctx.verba != null && (
+            <label className="mercado-marcar">
+              <input
+                type="checkbox" checked={filtro.cabeNaVerba}
+                onChange={(e) => mudar({ cabeNaVerba: e.target.checked })}
+              />
+              Cabe na verba
+            </label>
+          )}
+          <label className="mercado-marcar">
+            <input type="checkbox" checked={filtro.soLivres} onChange={(e) => mudar({ soLivres: e.target.checked, soEmprestimo: false })} />
+            Só sem clube
+          </label>
+          <label className="mercado-marcar">
+            <input type="checkbox" checked={filtro.soEmprestimo} onChange={(e) => mudar({ soEmprestimo: e.target.checked, soLivres: false })} />
+            Dá para pedir emprestado
+          </label>
         </div>
         <details>
           <summary>Mais filtros{maisFiltros > 0 && ` (${maisFiltros} em uso)`}</summary>
@@ -186,10 +210,6 @@ export function Busca(props: Propriedades) {
                 </select>
               )}
             </Controle>
-            <label className="mercado-marcar">
-              <input type="checkbox" checked={filtro.soLivres} onChange={(e) => mudar({ soLivres: e.target.checked })} />
-              Só jogadores livres
-            </label>
           </div>
           {filtro.playstyles.length > 0 && (
             <div className="acoes">
@@ -218,6 +238,7 @@ export function Busca(props: Propriedades) {
             <> Comparados com <strong>{nomeDe(referencia.jogador)}</strong>, {referencia.titular ? 'titular' : 'o melhor do elenco'} como {POSICAO[adiado.posicao].nome.toLowerCase()}.</>
           )}
           {' '}{descreverEscondidos(escondidos)}
+          {filtro.soEmprestimo && ' Jovens que jogam pouco no próprio clube: ele pode recusar, e o save não informa se estão disponíveis.'}
           {' '}{descreverLimite(filtro.salarioMax, alcance?.salario ?? null, moeda)}
         </p>
         <div className="acoes">
@@ -242,7 +263,7 @@ export function Busca(props: Propriedades) {
         aoAbrir={(r) => aoAbrir({ id: r.jogador.id, posicao: r.posicao, contra: referencia?.jogador.id })}
         vazio={
           <Vazio acao={<Botao onClick={() => aoFiltrar({ ...FILTRO_VAZIO, posicao: filtro.posicao })}>Tirar os outros filtros</Botao>}>
-            Ninguém passa por todos os filtros. Afrouxe um deles ou desmarque o alcance.
+            Ninguém passa por todos os filtros. Afrouxe um deles ou desmarque o alcance ou a verba.
           </Vazio>
         }
       />

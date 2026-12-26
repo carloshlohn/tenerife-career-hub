@@ -30,11 +30,11 @@
 .necessidade-criterio { color: var(--secundario); }
 .necessidade-topo .acoes { margin-top: var(--e2); }
 .sugestoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: var(--e6) 0; border-radius: var(--raio); background: var(--papel); }
-.sugestoes-vazio { padding: var(--e6); border-radius: var(--raio); background: var(--papel); }
 .sugestao { display: grid; gap: var(--e2); align-content: start; padding: 0 var(--e6); }
 .sugestao + .sugestao { border-left: 1px solid var(--linha); }
-.sugestao-caminho { color: var(--secundario); }
-.sugestao-livre { justify-self: start; padding: 0 var(--e3); border-radius: 99px; background: var(--azul-claro); color: var(--texto-na-areia); font-weight: 600; }
+.sugestao-caminho { display: flex; flex-wrap: wrap; gap: var(--e2); color: var(--secundario); }
+.sugestao-preco { color: var(--texto); font-weight: 600; }
+.sugestao-etiqueta { padding: 0 var(--e3); border-radius: 99px; background: var(--azul-claro); color: var(--texto-na-areia); font-weight: 600; }
 .sugestao h3, .mercado-comparar thead th { font: 600 1.1875rem / 1.25 var(--fonte); }
 .nome-abre {
   min-height: var(--alvo); padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer;
@@ -49,6 +49,9 @@
 .mercado-filtros { margin-bottom: var(--e4); }
 .mercado-campos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--e3) var(--e4); align-items: start; }
 .mercado-campos .mercado-marcar { align-self: center; }
+.mercado-marcas { display: flex; flex-wrap: wrap; gap: 0 var(--e6); margin-top: var(--e2); }
+.mercado-sobre-o-preco { max-width: 75ch; color: var(--secundario); }
+.mercado-comparar-moldura + .mercado-sobre-o-preco { margin-top: var(--e4); }
 .mercado-filtros summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--destaque); font-weight: 600; cursor: pointer; }
 .mercado-filtros details[open] { padding-bottom: var(--e2); }
 .mercado-filtros details .acoes { margin-top: var(--e3); }

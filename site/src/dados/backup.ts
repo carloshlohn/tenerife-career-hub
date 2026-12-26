@@ -5,7 +5,9 @@ import { ATRIBUTOS, esquemaAtuacao, esquemaJogador, esquemaLinhaTabela } from '.
 import { FORMACOES, MOEDAS, novoRegistro, type Preferencia } from './modelos'
 import { emTransacao, repos, type Repositorio } from './repositorios'
 
-export const VERSAO_ESQUEMA = 1
+/** A 2 acrescentou `apelidos`, opcional, aos jogadores: o arquivo da 1 é lido como está. */
+export const VERSAO_ESQUEMA = 2
+const VERSOES_LIDAS: unknown[] = [1, VERSAO_ESQUEMA]
 export const LIMITE_BACKUP = 50 * 1024 * 1024
 /** Teto de cada lista, com muita folga sobre uma carreira longa. */
 const LIMITE_REGISTROS = 50_000
@@ -76,6 +78,7 @@ const esquemas = {
     noElenco: z.boolean(),
     numero: z.int().min(1).max(99).nullable(),
     nomeCorrigido: texto.nullable(),
+    apelidos: z.array(texto).optional(),
   }),
   fotos: de({ ...ref, data: texto, temporadaId: chave, jogador: jogadorDoSave }),
   classificacoes: de({ data: texto, temporadaId: chave, linhas: z.array(z.strictObject(esquemaLinhaTabela.shape)) }),
@@ -398,7 +401,7 @@ async function ler(arquivo: Blob): Promise<{ geradoEm: string; dados: Listas }> 
 
   const geradoEm = z.iso.datetime().safeParse(campo(conteudo, 'geradoEm'))
   const listas = campo(conteudo, 'dados')
-  if (versao !== VERSAO_ESQUEMA || !geradoEm.success || typeof listas !== 'object' || listas === null) {
+  if (!VERSOES_LIDAS.includes(versao) || !geradoEm.success || typeof listas !== 'object' || listas === null) {
     throw new ErroBackup('invalido')
   }
   const estranho = (objeto: object, conhecidos: readonly string[]) =>

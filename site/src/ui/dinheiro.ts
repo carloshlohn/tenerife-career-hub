@@ -17,3 +17,10 @@ export function formatarDinheiroCurto(valor: number, moeda: Moeda): string {
   const [divisor, sufixo] = absoluto >= 999_950 ? [1_000_000, ' mi'] : absoluto >= 1_000 ? [1_000, ' mil'] : [1, '']
   return `${valor < 0 ? '-' : ''}${moeda} ${umaCasa.format(absoluto / divisor)}${sufixo}`
 }
+
+/** Uma estimativa, na mesma unidade dos dois lados: "$ 0,9 a 2,1 mi". */
+export function formatarFaixa(minimo: number, maximo: number, moeda: Moeda): string {
+  const milhoes = maximo >= 1_000_000
+  const [divisor, sufixo, formato] = milhoes ? [1_000_000, 'mi', umaCasa] as const : [1_000, 'mil', numero] as const
+  return `${moeda} ${formato.format(minimo / divisor)} a ${formato.format(maximo / divisor)} ${sufixo}`
+}

@@ -20,6 +20,7 @@ export interface Linha {
   /** `null` quando não há jogos do save, ou quando ele pode faltar em todos. */
   jogos: number | null
   gols: number | null
+  assistencias: number | null
   nota: number | null
   parcial: boolean
   /** Na posição aberta; `null` fora dela ou sem atributos. */
@@ -56,16 +57,21 @@ export const colunasDaFicha = (moeda: Moeda): Coluna<Linha>[] => [
   CONTRATO,
 ]
 
-const numerosDaTemporada = (largura: number): Coluna<Linha>[] => [
+/** A nota é a única que pode faltar, e "não informado" pede mais espaço. */
+const numerosDaTemporada = (largura: number, daNota: number): Coluna<Linha>[] => [
   { chave: 'jogos', titulo: 'Jogos', valor: (l) => l.jogos, celula: (l) => comParcial(l.jogos!, l.parcial), numerica: true, largura },
   { chave: 'gols', titulo: 'Gols', valor: (l) => l.gols, celula: (l) => comParcial(l.gols!, l.parcial), numerica: true, largura },
-  { chave: 'nota', titulo: 'Nota', valor: (l) => l.nota, celula: (l) => comParcial(umaCasa(l.nota!), l.parcial), numerica: true, largura },
+  {
+    chave: 'assistencias', titulo: 'Assist.', valor: (l) => l.assistencias, celula: (l) => comParcial(l.assistencias!, l.parcial),
+    numerica: true, largura,
+  },
+  { chave: 'nota', titulo: 'Nota', valor: (l) => l.nota, celula: (l) => comParcial(umaCasa(l.nota!), l.parcial), numerica: true, largura: daNota },
 ]
 
-export const COLUNAS_DA_TEMPORADA: Coluna<Linha>[] = [NOME, POSICOES, OVERALL, EVOLUCAO, ...numerosDaTemporada(86)]
-/** Sem posição e overall, que estão na ficha e no campo: os números cabem sem rolar para o lado. */
+export const COLUNAS_DA_TEMPORADA: Coluna<Linha>[] = [NOME, POSICOES, OVERALL, EVOLUCAO, ...numerosDaTemporada(60, 84)]
+/** Sem posição, overall e evolução, que estão na ficha, no campo e em altas e quedas: os números cabem sem rolar. */
 export const COLUNAS_DA_TEMPORADA_ESTREITAS: Coluna<Linha>[] = [
-  { ...NOME, largura: 100 }, ...numerosDaTemporada(64), { ...EVOLUCAO, titulo: 'Evol.', largura: 50 },
+  { ...NOME, largura: 100 }, ...numerosDaTemporada(56, 74),
 ]
 
 export const colunasDaPosicao = (escalar: (jogadorId: number) => void): Coluna<Linha>[] => [

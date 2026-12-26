@@ -161,6 +161,18 @@ test('a verba restante é uma estimativa quando há movimento depois do save, e 
   expect(linha('Verba restante estimada')).toHaveTextContent('$ 3.800 (falta o valor de 1)')
 })
 
+test('o salário de um ano de quem chega depois do save sai da mesma verba', async () => {
+  await importar([])
+  await registrarTransferencia(negocio({ valor: 1200, salario: 10 }))
+  await registrarTransferencia(negocio({ nome: 'Livre', tipo: 'livre', salario: 5 }))
+  await registrarTransferencia(negocio({ nome: 'Quem Sai', sentido: 'saida', tipo: 'venda', valor: 100, salario: 7, naVerbaDoSave: false }))
+  render(<Financas temporada={temporada} atual />)
+  await screen.findByText(/Verba no save/)
+  expect(linha('Gasto desde o save')).toHaveTextContent('$ 1.200')
+  expect(linha('Salário de um ano de quem chegou')).toHaveTextContent('$ 780')
+  expect(linha('Verba restante estimada')).toHaveTextContent('$ 3.120')
+})
+
 test('importação de antes de o site guardar as verbas pede o save outra vez', async () => {
   await importar([])
   const { verba: _, ...antiga } = (await repos.importacoes.listar())[0]!

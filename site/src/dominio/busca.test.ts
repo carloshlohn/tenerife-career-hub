@@ -77,7 +77,7 @@ test('o alcance esconde e conta por motivo só quem passaria nos outros filtros'
   const alcance = { salario: 5000, overall: 72, potencial: 80 }
   const { resultados, escondidos } = buscar(base, { ...FILTRO_VAZIO, posicao: 'CDM', alcance }, null, ctx)
   expect(resultados.map((r) => r.jogador.id)).toEqual([2, 6])
-  expect(escondidos).toEqual({ emprestado: 1, salario: 1, nivel: 2 })
+  expect(escondidos).toEqual({ emprestado: 1, salario: 1, nivel: 2, verba: 0, semPreco: 0 })
 })
 
 test('o alcance sai do elenco e da verba, com o salário de quem sairia', () => {
@@ -134,29 +134,117 @@ test('ninguém na posição: necessidade sem referência nem mínimo', () => {
   expect(falta).toMatchObject({ tipo: 'profundidade', posicao: 'CM', referencia: null, minimo: null })
 })
 
-test('três sugestões por necessidade, por caminhos diferentes, todas acima do mínimo', () => {
-  const [sucessao] = necessidades(time, { 'mc-e': 1, 'ata-e': 3 }, vagas, doTime)
-  const mc = (id: number, nota: number, dados: Partial<DadosJogador> = {}) =>
-    fora(id, { posicoes: ['CM'], atributos: atributos(nota), nascimento: '2000-01-01', potencial: 74, ...dados })
+const [sucessao] = necessidades(time, { 'mc-e': 1, 'ata-e': 3 }, vagas, doTime)
+const mc = (id: number, nota: number, dados: Partial<DadosJogador> = {}) =>
+  fora(id, { posicoes: ['CM'], atributos: atributos(nota), nascimento: '2000-01-01', potencial: 74, clausula: 100, salario: 0, ...dados })
+const LIVRE = { clube: null, clubeId: null, liga: null, clausula: null }
+/** O clube 50 tem gente de sobra: quem tem overall abaixo de 90 pode ser pedido emprestado. */
+const clubeCheio = Array.from({ length: 18 }, (_, i) => fora(500 + i, { posicoes: ['GK'], overall: 90, clubeId: 50 }))
+const jovem = (id: number, nota: number, dados: Partial<DadosJogador> = {}) =>
+  mc(id, nota, { nascimento: '2005-01-01', clubeId: 50, clausula: 9000, ...dados })
+const caminhos = (base: DadosJogador[], verba: number | null, ja = new Set<number>()) =>
+  sugerir(base, sucessao!, null, { ...doTime, verba }, ja)
+
+test('cada caminho traz o maior encaixe que dá para trazer agora', () => {
   const base = [
-    mc(10, 80), mc(11, 78), mc(12, 70, { contratoAte: 2027 }), mc(13, 69, { nascimento: '2005-01-01', potencial: 82 }),
-    mc(14, 90, { nascimento: '1992-01-01' }), mc(15, 60, { nascimento: '2006-01-01', potencial: 90 }),
+    ...clubeCheio, mc(10, 80, { clausula: 9000 }), mc(11, 78), mc(12, 77), mc(13, 70, LIVRE), mc(14, 69, LIVRE), jovem(15, 76),
+    jovem(16, 75), mc(17, 60, LIVRE),
   ]
-  const { sugestoes, total } = sugerir(base, sucessao!, null, doTime)
-  expect(sugestoes.map((s) => [s.caminho, s.jogador.id])).toEqual([['encaixe', 10], ['contrato', 12], ['futuro', 13]])
-  expect(total).toBe(4)
-  // Quem já foi sugerido não se repete, e a vaga sem candidato vai para o próximo encaixe.
-  const outra = sugerir(base, sucessao!, null, doTime, new Set([12, 13]))
-  expect(outra.sugestoes.map((s) => [s.caminho, s.jogador.id])).toEqual([['encaixe', 10], ['alternativa', 11]])
+  const { sugestoes, faltas, total, escondidos } = caminhos(base, 1000)
+  expect(sugestoes.map((s) => [s.caminho, s.jogador.id, s.apertado])).toEqual([['verba', 11, false], ['livre', 13, false], ['emprestimo', 15, false]])
+  expect(faltas).toEqual([])
+  // Dois com clube e dois livres cabem; três custam 9.000.
+  expect([total, escondidos.verba]).toEqual([4, 3])
+  // Quem já foi sugerido não se repete.
+  expect(caminhos(base, 1000, new Set([11, 13, 15])).sugestoes.map((s) => s.jogador.id)).toEqual([12, 14, 16])
+})
+
+test('o salário de um ano sai da mesma verba, também do livre e do emprestado', () => {
+  const base = [
+    ...clubeCheio, mc(10, 80, { salario: 20 }), mc(11, 78, { salario: 10 }), mc(12, 77, { ...LIVRE, salario: 20 }),
+    mc(13, 70, { ...LIVRE, salario: 10 }), jovem(14, 76, { salario: 20 }), jovem(15, 75, { salario: 10 }),
+  ]
+  expect(caminhos(base, 1000).sugestoes.map((s) => [s.caminho, s.jogador.id])).toEqual([['verba', 11], ['livre', 13], ['emprestimo', 15]])
+  expect(caminhos(base, 500).faltas.map((f) => [f.caminho, f.foraDaVerba, f.menorCusto?.valor])).toEqual([
+    ['verba', 4, 620], ['livre', 2, 520], ['emprestimo', 2, 520],
+  ])
+  const filtro = { ...FILTRO_VAZIO, posicao: 'CM' as const }
+  const achar = (f: Partial<Filtro>) => buscar(base, { ...filtro, ...f }, null, { ...doTime, verba: 1000 }).resultados.map((r) => r.jogador.id)
+  expect(achar({})).toEqual([11, 13])
+  expect(achar({ soEmprestimo: true })).toEqual([15])
+})
+
+test('se todos os que têm clube passam do teto, o motivo é o teto, e não a falta de gente', () => {
+  const alcance = { salario: 5, overall: null, potencial: null }
+  const base = [mc(10, 80, { salario: 9 }), mc(11, 78, { salario: 9 }), mc(12, 78, { ...LIVRE, salario: 9 }), mc(13, 78, { salario: 9, donoId: 3 })]
+  const { faltas } = sugerir(base, sucessao!, alcance, { ...doTime, verba: 1000 })
+  expect(faltas[0]).toEqual({ caminho: 'verba', jaSugerido: false, foraDoAlcance: 2, foraDaVerba: 0, menorCusto: null })
+})
+
+test('quem não tem preço ou está emprestado não conta como barrado pela verba', () => {
+  const base = [mc(10, 80, { clausula: 9000 }), mc(11, 80, { contratoAte: null }), mc(12, 80, { donoId: 3 }), mc(13, 80)]
+  const esperado = { emprestado: 1, salario: 0, nivel: 0, verba: 1, semPreco: 1 }
+  expect(caminhos(base, 1000).escondidos).toEqual(esperado)
+  expect(buscar(base, { ...FILTRO_VAZIO, posicao: 'CM' }, null, { ...doTime, verba: 1000 }).escondidos).toEqual(esperado)
+  // O emprestado não se compra: sobra só quem custa demais.
+  expect(caminhos(base.slice(0, 3), 1000).faltas[0]).toMatchObject({ foraDaVerba: 2, menorCusto: { valor: 9000 } })
+})
+
+test('sem livre dentro do teto, vem o melhor que a verba paga, com o alerta do que passa', () => {
+  const alcance = { salario: 5, overall: 70, potencial: null }
+  const rodar = (base: DadosJogador[]) => sugerir(base, sucessao!, alcance, { ...doTime, verba: 1000 }).sugestoes.map((s) => [s.jogador.id, s.alertas])
+  const caro = mc(20, 80, { ...LIVRE, salario: 10 })
+  const bom = mc(21, 79, { ...LIVRE, salario: 5, overall: 74 })
+  expect(rodar([mc(22, 90, { ...LIVRE, salario: 30 }), caro, bom])).toEqual([[20, ['salario']]])
+  expect(rodar([bom])).toEqual([[21, ['nivel']]])
+  expect(rodar([mc(23, 79, { ...LIVRE, salario: 10, overall: 74 })])).toEqual([[23, ['salario', 'nivel']]])
+  // Havendo um dentro do teto, é ele, mesmo com encaixe menor.
+  expect(rodar([caro, mc(24, 70, { ...LIVRE, salario: 5 })])).toEqual([[24, []]])
+})
+
+test('se ninguém cabe pelo máximo, vale o valor central, e isso é dito', () => {
+  const base = [mc(10, 80, { clausula: null }), mc(11, 90, { clausula: null, overall: 80 })]
+  const preco = buscar(base, FILTRO_VAZIO, null, doTime).resultados[0]!.preco!
+  expect(caminhos(base, preco.valor).sugestoes.map((s) => [s.caminho, s.jogador.id, s.apertado])).toEqual([['verba', 10, true]])
+  expect(caminhos(base, preco.maximo).sugestoes[0]).toMatchObject({ apertado: false })
+})
+
+test('o caminho que falta diz por quê: o menor custo, quem ficou fora do alcance ou já foi sugerido', () => {
+  const base = [...clubeCheio, mc(10, 80, { clausula: 5000 }), mc(11, 78, LIVRE), jovem(12, 76, { salario: 9000 })]
+  const alcance = { salario: 5000, overall: null, potencial: null }
+  const { sugestoes, faltas } = sugerir(base, sucessao!, alcance, { ...doTime, verba: 100 }, new Set([11]))
+  expect(sugestoes).toEqual([])
+  expect(faltas).toEqual([
+    { caminho: 'verba', jaSugerido: false, foraDoAlcance: 0, foraDaVerba: 1, menorCusto: { valor: 5000, minimo: 5000, maximo: 5000 } },
+    { caminho: 'livre', jaSugerido: true, foraDoAlcance: 0, foraDaVerba: 0, menorCusto: null },
+    { caminho: 'emprestimo', jaSugerido: false, foraDoAlcance: 1, foraDaVerba: 0, menorCusto: null },
+  ])
+})
+
+test('sem saber a verba, o preço não elimina ninguém', () => {
+  const { sugestoes, total } = caminhos([mc(10, 80, { clausula: 9e9 }), mc(11, 78, { clausula: null })], null)
+  expect(sugestoes.map((s) => [s.caminho, s.jogador.id, s.apertado])).toEqual([['verba', 10, false]])
+  expect(total).toBe(2)
+})
+
+test('a busca esconde quem não cabe na verba, e o de empréstimo só conta o salário', () => {
+  const base = [...clubeCheio, mc(10, 80), mc(11, 78, { clausula: 9000 }), mc(12, 70, LIVRE), jovem(13, 76)]
+  const achar = (filtro: Partial<Filtro>, verba: number | null = 1000) => {
+    const { resultados, escondidos } = buscar(base, { ...FILTRO_VAZIO, posicao: 'CM', ...filtro }, null, { ...doTime, verba })
+    return [resultados.map((r) => r.jogador.id), escondidos.verba]
+  }
+  expect(achar({})).toEqual([[10, 12], 2])
+  expect(achar({ cabeNaVerba: false })).toEqual([[10, 11, 12, 13], 0])
+  expect(achar({}, null)).toEqual([[10, 11, 12, 13], 0])
+  expect(achar({ soLivres: true })).toEqual([[12], 0])
+  expect(achar({ soEmprestimo: true })).toEqual([[13], 0])
 })
 
 test('a busca com o encaixe mínimo acha os mesmos da necessidade, e os escondidos são só os que serviriam', () => {
-  const [sucessao] = necessidades(time, { 'mc-e': 1, 'ata-e': 3 }, vagas, doTime)
-  const mc = (id: number, nota: number, dados: Partial<DadosJogador> = {}) => fora(id, { posicoes: ['CM'], atributos: atributos(nota), ...dados })
   const base = [mc(10, 80), mc(11, 67), mc(12, 80, { salario: 9000 }), mc(13, 60, { salario: 9000 }), mc(14, 80, { donoId: 9 })]
   const alcance = { salario: 5000, overall: null, potencial: null }
   const { total, escondidos } = sugerir(base, sucessao!, alcance, doTime)
-  expect([total, escondidos]).toEqual([1, { emprestado: 1, salario: 1, nivel: 0 }])
+  expect([total, escondidos]).toEqual([1, { emprestado: 1, salario: 1, nivel: 0, verba: 0, semPreco: 0 }])
   const filtro = { ...FILTRO_VAZIO, posicao: 'CM' as const, idadeMax: sucessao!.idadeMax, encaixeMin: sucessao!.minimo, alcance }
   expect(buscar(base, filtro, null, doTime).resultados.map((r) => r.jogador.id)).toEqual([10])
 })

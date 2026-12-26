@@ -45,3 +45,15 @@ test('reimportar para completar as verbas diz isso, e só da segunda vez nada mu
   expect(screen.queryByText(/Vai completar/)).not.toBeInTheDocument()
   expect(screen.getByText(/Nada mudou/)).toBeInTheDocument()
 })
+
+test('diz quantos nomes vai atualizar, sem listar um por um', async () => {
+  const escolhas = { transferenciasAceitas: [], arquivarPosteriores: false }
+  await aplicar(await prepararPrevia(await salvarNaData('2026-10-15', (r) => {
+    for (const j of r.jogadores) if (r.elencoIds.includes(j.id)) j.nome = null
+  })), escolhas)
+  const previa = await prepararPrevia(await salvarNaData('2026-10-15'))
+  render(<Previa previa={previa} moeda="$" corrigidos={new Map()} aoMudar={() => {}} escolhas={escolhas} />)
+  expect(screen.getByText(/Vai atualizar 28 nomes de jogadores, 28 do seu elenco\./)).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: /^Mudam/ })).not.toBeInTheDocument()
+  expect(screen.queryByText(/Nada mudou/)).not.toBeInTheDocument()
+})

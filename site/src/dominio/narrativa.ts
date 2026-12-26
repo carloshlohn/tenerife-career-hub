@@ -180,7 +180,7 @@ function planejar(a: Acontecimento, contexto: Contexto): Plano | null {
 }
 
 /** Os fatos de que o texto saiu, para saber depois se o registro mudou. */
-function assinatura(a: Acontecimento, { autores, parcial }: Contexto): string {
+export function assinatura(a: Acontecimento, { autores, parcial }: Contexto): string {
   const dados = Object.keys(a.dados).sort().map((campo) => [campo, a.dados[campo]])
   return JSON.stringify([a.data, dados, autores ?? [], ...(parcial ? ['parcial'] : [])]).slice(0, 20_000)
 }
@@ -208,22 +208,27 @@ function escolher(familia: Familia, id: string, ultimos: string[]): number {
 
 /**
  * O texto de um acontecimento, ou `null` quando não há o que contar. `ultimosModelos` vai do mais antigo ao
- * mais novo. Função pura: o `id` e a data de criação saem do acontecimento.
+ * mais novo. Função pura: o `id` e a data de criação saem do acontecimento. `modeloId` repete o modelo de um texto.
  */
 export function gerarTexto(
   a: Acontecimento | null | undefined,
   ultimosModelos: string[],
   contexto: Contexto = {},
+  modeloId?: string,
 ): Texto | null {
   if (!a || a.arquivado) return null
   const plano = planejar(a, contexto)
   if (!plano) return null
-  const indice = escolher(plano.familia, a.id, ultimosModelos)
+  const repetido = MODELOS[plano.familia].findIndex((_, i) => `${plano.familia}:${i}` === modeloId)
+  const indice = repetido >= 0 ? repetido : escolher(plano.familia, a.id, ultimosModelos)
   const campos: Record<string, string> = { treinador: texto(contexto.treinador) ?? 'o treinador', ...plano.campos }
   let frase: string = MODELOS[plano.familia][indice]!.replace(/\{(\w+)\}/g, (_, campo: string) => campos[campo] ?? '')
   frase = frase.replace(/ {2,}/g, ' ').replace(/ ([.,:])/g, '$1').replace(/,([.:])/g, '$1')
   // Nenhum modelo começa por nome próprio: depois de "No clássico, ", segue em minúscula.
   if (plano.antes) frase = plano.antes + frase.charAt(0).toLowerCase() + frase.slice(1)
+  // O nome curto do jogo pode terminar em ponto ("Brumal M."). A justificativa é do usuário e não muda.
+  const semPontoDobrado = (t: string) => t.replace(/(?<!\.)\.\.(?!\.)/g, '.')
+  const depois = plano.depois && (a.tipo === 'alerta' ? plano.depois : semPontoDobrado(plano.depois))
   return {
     id: `texto:${a.id}`,
     natureza: 'ficcao',
@@ -233,7 +238,7 @@ export function gerarTexto(
     arquivado: false,
     acontecimentoId: a.id,
     modeloId: `${plano.familia}:${indice}`,
-    texto: [comMaiuscula(frase), plano.depois].filter(Boolean).join(' '),
+    texto: [semPontoDobrado(comMaiuscula(frase)), depois].filter(Boolean).join(' '),
     desatualizado: false,
   }
 }

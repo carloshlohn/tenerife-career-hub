@@ -41,6 +41,14 @@ describe('gerarTexto', () => {
     }
   })
 
+  it('nome que termina em ponto não dobra o ponto da frase', () => {
+    for (let i = 0; i < 6; i++) {
+      expect(gerarTexto(ac('transferencia', { sentido: 'entrada', nome: 'Brumal M.', tipo: 'livre' }), [])!.texto).not.toContain('..')
+    }
+    const autores = [{ nome: 'Prado', gols: 1 }, { nome: 'Brumal M.', gols: 1 }]
+    expect(gerarTexto(jogo(2, 0), [], { autores })!.texto).toMatch(/Gols de Prado e Brumal M\.$/)
+  })
+
   it('omite a frase do campo ausente', () => {
     for (let i = 0; i < 12; i++) {
       const t = gerarTexto(jogo(2, 0, { mando: undefined }), [])!

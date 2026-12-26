@@ -11,6 +11,7 @@ import {
   type Registro,
   type Temporada,
 } from '../dados/modelos'
+import { atualizarNomes, comNomesConhecidos, nomesAntigosDe } from '../dados/nomes'
 import { salvarPartidas } from '../dados/partidas'
 import { obterPesos } from '../dados/preferencias'
 import { emTransacao, repos, type Repositorio } from '../dados/repositorios'
@@ -59,7 +60,8 @@ async function lerEstado(data: string): Promise<EstadoCarreira> {
 
 /** Compara o arquivo com o que está guardado agora, para mostrar ao usuário. */
 export async function prepararPrevia(arquivo: ArquivoLido): Promise<Previa> {
-  return comparar(await emTransacao(() => lerEstado(arquivo.dados.dataCarreira)), arquivo)
+  const estado = await emTransacao(() => lerEstado(arquivo.dados.dataCarreira))
+  return comparar(estado, comNomesConhecidos(arquivo, estado.importacoes, estado.jogadores, estado.baseAnterior))
 }
 
 /** Grava só os registros que mudaram, para que repetir a importação não altere nada. */
@@ -181,7 +183,9 @@ async function gravarFotos(estado: EstadoCarreira, { dados, jogadores }: Arquivo
 }
 
 /** Atualiza quem está no elenco, é observado, já foi guardado ou jogou pelo clube. */
-async function gravarJogadores(estado: EstadoCarreira, { dados, jogadores }: ArquivoLido, historico: boolean) {
+async function gravarJogadores(
+  estado: EstadoCarreira, { dados, jogadores }: ArquivoLido, historico: boolean, nomesAntigos: Record<string, string[]>,
+) {
   const elenco = new Set(dados.elencoIds)
   const observados = new Set(estado.observados.map((o) => o.jogadorChave))
   const jogaram = new Set(dados.partidas.flatMap((p) => p.atuacoes.map((a) => a.id)))
@@ -200,7 +204,9 @@ async function gravarJogadores(estado: EstadoCarreira, { dados, jogadores }: Arq
     vistos.add(id)
     const noElenco = !historico && elenco.has(j.id)
     gravar.push({
-      ...(antes ?? { ...novoRegistro('jogo', 'importada'), id, nomeCorrigido: null }),
+      ...(antes ?? {
+        ...novoRegistro('jogo', 'importada'), id, nomeCorrigido: null, ...(nomesAntigos[id] && { apelidos: nomesAntigos[id] }),
+      }),
       jogadorId: j.id,
       jogador: comNome(j, antes?.jogador),
       noElenco,
@@ -248,10 +254,16 @@ async function gravarClassificacao({ dados }: ArquivoLido, temporadaId: string, 
   })
 }
 
-/** O mesmo save de novo: grava o que a versão anterior do site não guardava, sem trocar o que já está lá. */
-async function completarImportacao(antes: Importacao, { verba, verbaInicial, verbaSalarial }: ArquivoLido['dados']) {
+/**
+ * O mesmo save de novo: grava o que a versão anterior do site não guardava, sem trocar o que já está lá. O registro
+ * continua com a data em que foi criado: o que o usuário digitou depois dele continua depois.
+ */
+async function completarImportacao(antes: Importacao, { dados, cabecalho }: ArquivoLido) {
+  const { verba, verbaInicial, verbaSalarial } = dados
   const depois = {
     ...antes,
+    geradoEm: cabecalho.geradoEm,
+    sha256: cabecalho.sha256,
     verba: antes.verba ?? verba,
     verbaInicial: antes.verbaInicial ?? verbaInicial,
     verbaSalarial: antes.verbaSalarial ?? verbaSalarial,
@@ -340,6 +352,7 @@ async function gravar(
   )
   // Refaz a comparação aqui dentro: os dados podem ter mudado desde a prévia.
   await completarChaves(arquivo)
+  if (!historico) await atualizarNomes(arquivo.jogadores)
   const estado = await lerEstado(data)
   const atual = comparar(estado, arquivo)
   const temporada = estado.temporadas.find((t) => inicioDaTemporada(t.inicio) === inicioDaTemporada(data))!
@@ -353,7 +366,8 @@ async function gravar(
 
   await gravarFotos(estado, arquivo, temporada.id)
   await gravarClassificacao(arquivo, temporada.id, historico)
-  await gravarJogadores(estado, arquivo, historico)
+  const nomesAntigos = nomesAntigosDe(estado.baseAnterior, arquivo.jogadores)
+  await gravarJogadores(estado, arquivo, historico, nomesAntigos)
   if (historico) {
     await marcarTemporadasSemFim()
     await atualizarResumos()
@@ -379,7 +393,7 @@ async function gravar(
   }
   await criarPrimeiraTatica(arquivo)
 
-  if (atual.repetida) await completarImportacao(estado.ultimaImportacao!, dados)
+  if (atual.repetida) await completarImportacao(estado.ultimaImportacao!, arquivo)
   else {
     await repos.importacoes.salvar({
       ...novoRegistro('jogo', 'importada'),
@@ -399,9 +413,12 @@ async function gravar(
     })
   }
   // Mesmo com a importação registrada, a base falta depois de restaurar um backup e fica velha ao voltar a carreira.
-  if (!atual.repetida || estado.baseAnterior?.dataCarreira !== data) {
+  // O mesmo save também pode vir com outros nomes.
+  const outroArquivo = estado.ultimaImportacao?.sha256 !== cabecalho.sha256
+  if (outroArquivo || estado.baseAnterior?.dataCarreira !== data) {
     await repos.base.salvar({
       ...novoRegistro('jogo', 'importada'), id: 'base', dataCarreira: data, jogadores: arquivo.jogadores,
+      nomesAntigos,
     })
   }
   await marcarTemporadasSemFim()

@@ -54,6 +54,8 @@ export interface Jogador extends Registro {
   numero: number | null
   /** Nome corrigido pelo usuário. Vale sobre o do save em todas as importações. */
   nomeCorrigido: string | null
+  /** Nomes que o jogo mostrava antes: um negócio digitado pode usar um deles. */
+  apelidos?: string[]
 }
 
 /** Fotografia datada de uma importação. `id` sugerido: `${jogadorChave}:${data}`. */
@@ -68,6 +70,8 @@ export interface Base extends Registro {
   id: 'base'
   dataCarreira: string
   jogadores: JogadorSave[]
+  /** Por chave, os nomes que cada um teve em importações anteriores. */
+  nomesAntigos?: Record<string, string[]>
 }
 
 export interface Importacao extends Registro {

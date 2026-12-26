@@ -36,7 +36,7 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
   const daqui = <T extends { temporadaId: string }>(lista: T[]) => lista.filter((r) => r.temporadaId === temporada.id)
   const lancamentos = daqui(fontes.lancamentos).sort((a, b) => b.data.localeCompare(a.data) || b.criadoEm.localeCompare(a.criadoEm))
   const verba = verbaDaTemporada(temporada, fontes)
-  const { save, gastos, recebidos } = verba
+  const { save, gastos, recebidos, salarios } = verba
   const total = (valores: number[]) => valores.reduce((a, b) => a + b, 0)
   const semValor = daqui(fontes.transferencias).filter((t) => (t.tipo === 'compra' || t.tipo === 'venda') && t.valor === null)
   const semValorFora = verba.semValor
@@ -65,6 +65,7 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
       ? [
           ['Gasto desde o save', somaDe(total(gastos), gastos.length, semValorFora.filter((t) => t.tipo === 'compra').length)],
           ['Recebido desde o save', somaDe(total(recebidos), recebidos.length, semValorFora.filter((t) => t.tipo === 'venda').length)],
+          ...(salarios > 0 ? [['Salário de um ano de quem chegou', dinheiro(salarios)]] as const : []),
         ] as const
       : []),
     ...(verba.estimada

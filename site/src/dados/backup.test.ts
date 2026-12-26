@@ -55,8 +55,8 @@ afterEach(() => {
 test('exporta todos os repositórios menos a base, com a versão', async () => {
   await gravarTudo()
   const json = await conteudo(await exportar())
-  expect(VERSAO_ESQUEMA).toBe(1)
-  expect(json).toMatchObject({ formato: 'tenerife-backup', versao: 1 })
+  expect(VERSAO_ESQUEMA).toBe(2)
+  expect(json).toMatchObject({ formato: 'tenerife-backup', versao: 2 })
   expect(Object.keys(json.dados).sort()).toEqual(Object.keys(repos).filter((n) => n !== 'base').sort())
   for (const lista of Object.values(json.dados)) expect((lista as unknown[]).length).toBeGreaterThan(0)
 })
@@ -98,7 +98,7 @@ test('restaurar substitui tudo, mantém a base e guarda uma cópia do que havia'
 
 describe('arquivo recusado não muda o banco', () => {
   const casos: [string, (json: any) => unknown, ErroBackup['codigo']][] = [
-    ['versão mais nova', (j) => ({ ...j, versao: 2, dados: { outra: 'forma' } }), 'versao'],
+    ['versão mais nova', (j) => ({ ...j, versao: 3, dados: { outra: 'forma' } }), 'versao'],
     ['outro formato', (j) => ({ ...j, formato: 'outro' }), 'formato'],
     ['texto que não é JSON', () => 'isto não é JSON', 'formato'],
     ['sem uma das listas', (j) => (delete j.dados.metas, j), 'invalido'],
@@ -243,7 +243,7 @@ describe('cópias de antes da restauração', () => {
 describe('formato', () => {
   // Se este teste quebrar, o formato do backup mudou: suba VERSAO_ESQUEMA, trate a versão anterior
   // na leitura e acrescente aqui o resumo novo. Não troque o resumo de uma versão já publicada.
-  const RESUMOS: Record<number, string> = { 1: 'd1c7a87b0e5336f1' }
+  const RESUMOS: Record<number, string> = { 1: 'd1c7a87b0e5336f1', 2: '7ea4de86470e5428' }
 
   test('não muda sem subir a versão', async () => {
     const bytes = new TextEncoder().encode(formatoDoBackup())
@@ -289,7 +289,7 @@ describe('cópias numa pasta', () => {
       'tenerife-backup-2020-01-01.json',
       ...[3, 4, 5, 6, 7].map((dia) => `tenerife-copia-2026-01-0${dia}T00-00-00-000Z.json`),
     ])
-    expect(JSON.parse(pasta.arquivos.get('tenerife-copia-2026-01-07T00-00-00-000Z.json')!).versao).toBe(1)
+    expect(JSON.parse(pasta.arquivos.get('tenerife-copia-2026-01-07T00-00-00-000Z.json')!).versao).toBe(VERSAO_ESQUEMA)
   })
 
   test('falha ao gravar não apaga as cópias antigas', async () => {

@@ -18,6 +18,13 @@ function nomeContido(a: string, b: string): boolean {
   return curto.join('').length >= 3 && curto.every((palavra) => longo.includes(palavra))
 }
 
+/** "Dino R." e "Dino Reforço": as iniciais batem, mas podem ser de outro. */
+function comIniciais(curto: string[], longo: string[]): boolean {
+  const inicial = (palavra: string) => palavra.endsWith('.')
+  return curto.some(inicial) && curto.some((p) => !inicial(p) && p.length >= 3) && curto.length <= longo.length &&
+    curto.every((p) => (inicial(p) ? longo.some((l) => !curto.includes(l) && l.startsWith(p.slice(0, -1))) : longo.includes(p)))
+}
+
 /** 'parte': um nome está inteiro dentro do outro. 'sobrenome': só o último nome coincide. */
 export function nomesParecidos(a: string, b: string): 'igual' | 'parte' | 'sobrenome' | null {
   const [x, y] = [palavrasDe(a), palavrasDe(b)]
@@ -26,16 +33,21 @@ export function nomesParecidos(a: string, b: string): 'igual' | 'parte' | 'sobre
   const soSobrenome = x.at(-1)!.length >= 3 && x.at(-1) === y.at(-1)
   if (soSobrenome && Math.min(x.length, y.length) === 1 && x.length !== y.length) return 'sobrenome'
   if (nomeContido(a, b)) return 'parte'
+  if (comIniciais(x, y) || comIniciais(y, x)) return 'sobrenome'
   return soSobrenome ? 'sobrenome' : null
 }
 
+export type ApelidosDe = (jogadorChave: string | undefined) => string[]
 type Alvo = Quem & Pick<Transferencia, 'sentido' | 'tipo' | 'data'>
 
 /**
  * Os registros da mesma temporada que podem ser este negócio. `certo` é falso quando só o sobrenome coincide.
- * De um jogador identificado, vale o último registro dele: vendido e recomprado, uma nova venda é outra.
+ * `apelidosDe` dá, pela chave, os outros nomes de um jogador identificado. De um jogador identificado, vale o último registro dele: vendido e recomprado, uma nova venda é outra.
  */
-export function registrosParecidos(alvo: Alvo, transferencias: Transferencia[]): { t: Transferencia; certo: boolean }[] {
+export function registrosParecidos(
+  alvo: Alvo, transferencias: Transferencia[], apelidosDe: ApelidosDe = () => [],
+): { t: Transferencia; certo: boolean }[] {
+  const nomesDe = (q: Quem) => [q.nome ?? '', ...(identificado(q) ? apelidosDe(q.jogadorChave) : [])]
   const daTemporada = transferencias
     .filter((t) => inicioDaTemporada(t.data) === inicioDaTemporada(alvo.data))
     .sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm.localeCompare(b.criadoEm))
@@ -45,8 +57,8 @@ export function registrosParecidos(alvo: Alvo, transferencias: Transferencia[]):
     if (t.sentido !== alvo.sentido || (t.tipo === 'emprestimo' && alvo.tipo !== 'emprestimo')) return []
     if (alvo.jogadorChave !== undefined && t.jogadorChave === alvo.jogadorChave) return [{ t, certo: true }]
     if (identificado(t) && identificado(alvo)) return []
-    const nome = nomesParecidos(t.nome ?? '', alvo.nome ?? '')
-    return nome ? [{ t, certo: nome !== 'sobrenome' }] : []
+    const achados = nomesDe(t).flatMap((a) => nomesDe(alvo).flatMap((b) => nomesParecidos(a, b) ?? []))
+    return achados.length > 0 ? [{ t, certo: achados.some((nome) => nome !== 'sobrenome') }] : []
   })
 }
 
@@ -67,31 +79,37 @@ export interface BaseDaVerba {
   /** Há cedido de quem o site não tem o nome: um nome digitado pode ser o dele. */
   cedidosSemNome: boolean
   registros: Transferencia[]
+  apelidosDe: ApelidosDe
 }
 
-function doSave(chave: string, jogador: DadosJogador, nomeCorrigido: string | null = null): DoSave {
+function doSave(chave: string, jogador: DadosJogador, nomeCorrigido: string | null = null, apelidos: string[] = []): DoSave {
   return {
     chave,
     jogadorId: jogador.id,
     nome: nomeCorrigido ?? nomeDe(jogador),
-    nomes: [nomeCorrigido, jogador.nome].flatMap((n) => (n ? [semAcento(n)] : [])),
+    nomes: [nomeCorrigido, jogador.nome, ...apelidos].flatMap((n) => (n ? [semAcento(n)] : [])),
     emprestado: jogador.donoId !== null && jogador.donoId !== TENERIFE,
   }
 }
 
 export function baseDaVerba(
   importacoes: Importacao[], jogadores: Jogador[], base: readonly DadosJogador[], registros: Transferencia[],
+  nomesAntigos: Record<string, string[]> = {},
 ): BaseDaVerba {
   const save = [...importacoes]
     .sort((a, b) => a.dataCarreira.localeCompare(b.dataCarreira) || a.criadoEm.localeCompare(b.criadoEm))
     .at(-1) ?? null
   const guardados = new Map(jogadores.map((j) => [j.id, j]))
+  const apelidosDe: ApelidosDe = (chave = '') => {
+    const guardado = guardados.get(chave)
+    return [guardado?.jogador.nome, ...(guardado?.apelidos ?? []), ...(nomesAntigos[chave] ?? [])].flatMap((n) => n || [])
+  }
   const daBase = new Map(base.map((j) => [`${j.id}:${j.nascimento}`, j]))
   const cedidos = (save?.cedidos ?? []).map((chave) => {
     const guardado = guardados.get(chave)
     const jogador = guardado?.jogador ?? daBase.get(chave)
     return jogador
-      ? doSave(chave, jogador, guardado?.nomeCorrigido)
+      ? doSave(chave, jogador, guardado?.nomeCorrigido, apelidosDe(chave))
       : { chave, jogadorId: Number(chave.split(':')[0]), nome: '', nomes: [], emprestado: false }
   })
   return {
@@ -99,10 +117,11 @@ export function baseDaVerba(
     // O cadastrado à mão não vem do save.
     elenco: jogadores
       .filter((j) => j.noElenco && !j.arquivado && j.jogadorId > 0)
-      .map((j) => doSave(j.id, j.jogador, j.nomeCorrigido)),
+      .map((j) => doSave(j.id, j.jogador, j.nomeCorrigido, apelidosDe(j.id))),
     cedidos,
     cedidosSemNome: cedidos.some((c) => c.nomes.length === 0),
     registros,
+    apelidosDe,
   }
 }
 

@@ -175,6 +175,7 @@ interface Propriedades {
 export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Propriedades) {
   const { arquivo, partidas, propostas, primeira, saveAntigo } = previa
   const { dados } = arquivo
+  const avulsos = previa.posteriores.lancamentos
   const historico = saveAntigo && !escolhas.arquivarPosteriores
   const refeitas = historico ? [] : partidas.refeitas
   // O mais recente primeiro.
@@ -237,6 +238,7 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
   const nada =
     !primeira &&
     !saveAntigo &&
+    !previa.completaVerbas &&
     [avisos, propostas, mudam, previa.chegadas, previa.saidas, novas, partidas.unidas, partidas.completadas, refeitas]
       .every((lista) => lista.length === 0)
 
@@ -275,14 +277,17 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
           </label>
           {!historico && (
             <p>
-              O que veio depois fica arquivado, incluindo {plural(previa.posteriores.partidas, 'jogo', 'jogos')} e{' '}
-              {plural(previa.posteriores.transferencias, 'transferência', 'transferências')}. Nada é apagado, e o site
+              O que veio depois fica arquivado, incluindo {plural(previa.posteriores.partidas, 'jogo', 'jogos')}
+              {avulsos > 0 ? ', ' : ' e '}
+              {plural(previa.posteriores.transferencias, 'transferência', 'transferências')}
+              {avulsos > 0 && ` e ${plural(avulsos, 'lançamento', 'lançamentos')}`}. Nada é apagado, e o site
               guarda antes uma cópia para você baixar. Jogos sem data continuam.
             </p>
           )}
         </fieldset>
       )}
 
+      {previa.completaVerbas && <p>Vai completar as verbas deste save, que faltavam na importação anterior.</p>}
       {nada && <p>Nada mudou desde a última importação.</p>}
 
       {primeira && (

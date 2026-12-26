@@ -111,8 +111,11 @@ type Negocio = Quem & Pick<Transferencia, 'id' | 'sentido' | 'tipo'>
 const oMesmo = (q: Quem, j: DoSave) =>
   identificado(q) ? j.chave === q.jogadorChave || j.jogadorId === q.jogadorId : j.nomes.includes(semAcento(q.nome ?? ''))
 
-/** Se o elenco do último save já mostra o resultado do negócio, com o motivo para mostrar na tela. */
-export function deduzirNaVerba(t: Negocio, base: BaseDaVerba): { sim: boolean; motivo: string } {
+/**
+ * Se o elenco do último save já mostra o resultado do negócio, com o motivo para mostrar na tela. `duvida`: a saída
+ * é de um nome digitado que não bate com ninguém do save, e só o usuário sabe quando ela foi.
+ */
+export function deduzirNaVerba(t: Negocio, base: BaseDaVerba): { sim: boolean; motivo: string; duvida?: boolean } {
   const parcial = (j: DoSave) => !identificado(t) && j.nomes.some((n) => nomeContido(n, t.nome ?? ''))
   const resposta = (sim: boolean, motivo: string) => ({ sim, motivo })
   if (t.sentido === 'entrada') {
@@ -135,8 +138,9 @@ export function deduzirNaVerba(t: Negocio, base: BaseDaVerba): { sim: boolean; m
       ? resposta(true, `O save já mostra ${cedido.nome} cedido.`)
       : resposta(false, `${cedido.nome} está cedido no save: a saída veio depois.`)
   }
-  if (!identificado(t) && base.cedidosSemNome) return resposta(false, 'O site não sabe o nome de todos os cedidos deste save.')
-  return resposta(true, 'O save não mostra este jogador no elenco nem entre os cedidos.')
+  const duvida = !identificado(t)
+  if (duvida && base.cedidosSemNome) return { ...resposta(false, 'O site não sabe o nome de todos os cedidos deste save.'), duvida }
+  return { ...resposta(true, 'O save não mostra este jogador no elenco nem entre os cedidos.'), duvida }
 }
 
 /**

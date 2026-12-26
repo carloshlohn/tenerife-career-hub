@@ -81,7 +81,7 @@ function Formulario({
   const [data, setData] = useState(existente?.data ?? dados.hoje)
   const [justificativa, setJustificativa] = useState(existente?.justificativa ?? '')
   const [alertas, setAlertas] = useState<Alerta[] | null>(null)
-  const [erro, setErro] = useState<{ campo: 'jogador' | 'data' | null; texto: string } | null>(null)
+  const [erro, setErro] = useState<{ campo: 'jogador' | 'data' | 'verba' | null; texto: string } | null>(null)
   const [salvo, setSalvo] = useState<{ alertas: number } | null>(null)
   const [apagando, setApagando] = useState(false)
   /** A resposta do usuário sobre a verba; sem ela, vale a do registro ou a dedução. */
@@ -116,13 +116,21 @@ function Formulario({
         },
     dados.verba,
   )
-  const naVerba = naVerbaEscolhida ?? existente?.naVerbaDoSave ?? deducao.sim
-  const marca = save && !contado ? { naVerbaDoSave: naVerba } : {}
+  /** Null: ninguém sabe ainda, e o usuário precisa responder. */
+  const naVerba = naVerbaEscolhida ?? existente?.naVerbaDoSave ?? (deducao.duvida ? null : deducao.sim)
+  const pergunta = save && !contado && comValor
+  const marca = save && !contado && naVerba !== null ? { naVerbaDoSave: naVerba } : {}
 
   // Cada passo tem um conteúdo novo: o foco acompanha.
   useLayoutEffect(() => {
     if (alertas || salvo) topo.current?.focus()
   }, [alertas, salvo])
+
+  function semResposta(): boolean {
+    if (!pergunta || naVerba !== null) return false
+    setErro({ campo: 'verba', texto: 'Escolha se a verba do último save já conta este negócio.' })
+    return true
+  }
 
   function montar(): Transferencia | null {
     if (existente) {
@@ -130,6 +138,7 @@ function Formulario({
         setErro({ campo: 'data', texto: 'Use uma data da mesma temporada; para mudar de temporada, apague e registre de novo.' })
         return null
       }
+      if (semResposta()) return null
       return {
         ...existente, ...marca, tipo, clube: clube.trim() || null, valor: comValor ? valor : null,
         ...(data !== existente.data && { data, janela: janelaDe(data) }),
@@ -144,6 +153,7 @@ function Formulario({
       setErro({ campo: 'data', texto: 'Use uma data a partir de 1º de julho de 2026.' })
       return null
     }
+    if (semResposta()) return null
     const inicio = inicioDaTemporada(data)
     return {
       ...novoRegistro('jogo', 'manual'),
@@ -394,7 +404,10 @@ function Formulario({
             <legend>A verba do último save ({diaEMes(save.dataCarreira)}) já conta este negócio?</legend>
             {([true, false] as const).map((sim) => (
               <label key={String(sim)}>
-                <input type="radio" name="na-verba" checked={naVerba === sim} onChange={() => setNaVerbaEscolhida(sim)} />
+                <input
+                  type="radio" name="na-verba" checked={naVerba === sim} aria-invalid={erro?.campo === 'verba' || undefined}
+                  onChange={() => { setNaVerbaEscolhida(sim); setErro(null) }}
+                />
                 {sim ? 'Sim' : 'Não'}
               </label>
             ))}
@@ -402,6 +415,7 @@ function Formulario({
               {naVerbaEscolhida === null && existente?.naVerbaDoSave !== undefined && existente.naVerbaDoSave !== deducao.sim
                 ? 'Foi marcado assim no registro.'
                 : deducao.motivo}
+              {naVerba === null && ' Escolha Sim se ele já tinha saído quando você salvou o jogo.'}
             </p>
           </fieldset>
         )

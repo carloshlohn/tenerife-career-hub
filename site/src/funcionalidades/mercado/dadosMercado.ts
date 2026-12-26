@@ -6,10 +6,13 @@ import {
 } from '../../dados/modelos'
 import { obterMoeda, obterPesos } from '../../dados/preferencias'
 import { emTransacao, repos } from '../../dados/repositorios'
+import { lerFontesDaVerba } from '../../dados/transferencias'
 import { useRepo } from '../../dados/useRepo'
 import { estaLivre, nomeDe, procurarPorNome, type Contexto } from '../../dominio/busca'
 import { preencherVagas } from '../../dominio/escalacao'
+import { explicarVerba, verbaDaTemporada, type VerbaDaTemporada } from '../../dominio/financas'
 import { FORMACOES, POSICAO, type PosicaoNoCampo } from '../../dominio/formacoes'
+import { temporadaMostrada } from '../../dominio/temporada'
 import { FONTES, type ResultadoDeBusca } from '../../estrutura/fontesDeBusca'
 
 const INICIO_DA_CARREIRA = '2026-07-01'
@@ -34,26 +37,27 @@ interface Guardado {
   pesos: PesosPorFuncao
   moeda: Moeda
   hoje: string
-  verba: number | null
-  verbaSalarial: number | null
+  /** Null: o save não a trouxe. Ausente: o save foi importado antes de o site guardá-la. */
+  verbaSalarial: number | null | undefined
+  verba: VerbaDaTemporada | null
 }
 
 const porCriacao = (a: { criadoEm: string }, b: { criadoEm: string }) => a.criadoEm.localeCompare(b.criadoEm)
 
 async function carregar(): Promise<Guardado> {
-  const [jogadores, observados, taticas, importacoes, temporadas, pesos, moeda] = await Promise.all([
+  const [jogadores, observados, taticas, importacoes, temporadas, pesos, moeda, fontes] = await Promise.all([
     repos.jogadores.listar(), repos.observados.listar(), repos.taticas.listar(), repos.importacoes.listar(),
-    repos.temporadas.listar(), obterPesos(), obterMoeda(),
+    repos.temporadas.listar(), obterPesos(), obterMoeda(), lerFontesDaVerba(),
   ])
   const ultima = importacoes.sort(porCriacao).at(-1)
-  const temporada = temporadas.sort((a, b) => a.inicio.localeCompare(b.inicio)).filter((t) => !t.encerrada).at(-1)
+  const temporada = temporadaMostrada(temporadas)
   return {
     base: await lerBase(ultima?.id),
     jogadores, observados, pesos, moeda,
     tatica: taticas.find((t) => t.ativa) ?? null,
     hoje: ultima?.dataCarreira ?? INICIO_DA_CARREIRA,
-    verba: temporada?.verbaTransferencias ?? null,
-    verbaSalarial: ultima?.verbaSalarial ?? null,
+    verba: temporada && verbaDaTemporada(temporada, fontes),
+    verbaSalarial: ultima ? ultima.verbaSalarial : null,
   }
 }
 
@@ -72,9 +76,14 @@ export interface DadosDoMercado {
   timeEscolhido: boolean
   ctx: Contexto
   moeda: Moeda
+  /** O que resta dela, com o que foi registrado depois do save. */
   verba: number | null
+  /** Por que `verba` é uma estimativa; null quando é o número do save. */
+  verbaEstimada: string | null
   /** Por semana, como veio na última importação. */
   verbaSalarial: number | null
+  /** O save foi importado antes de o site guardar a verba de salários. */
+  faltaReimportar: boolean
 }
 
 export function useMercado(): { dados: DadosDoMercado | undefined; erro: Error | undefined } {
@@ -119,7 +128,9 @@ export function useMercado(): { dados: DadosDoMercado | undefined; erro: Error |
     if (!guardado || !time) return undefined
     const { jogadores, moeda, verba, verbaSalarial } = guardado
     return {
-      ...time, base, porId, moeda, verba, verbaSalarial,
+      ...time, base, porId, moeda,
+      verba: verba?.restante ?? null, verbaEstimada: verba && explicarVerba(verba),
+      verbaSalarial: verbaSalarial ?? null, faltaReimportar: verbaSalarial === undefined,
       observados: new Map(guardado.observados.map((o) => [o.jogadorChave, o])),
       jogadorObservado: (o: Observado) => {
         const naBase = porId.get(o.jogadorId)

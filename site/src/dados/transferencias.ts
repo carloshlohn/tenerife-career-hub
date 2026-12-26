@@ -5,7 +5,7 @@ import { CONFIANCA_MINIMA, nomeDe, referenciaDe } from '../dominio/busca'
 import { inicioDaTemporada } from '../dominio/calendario'
 import { encaixe, idade } from '../dominio/encaixe'
 import { preencherVagas } from '../dominio/escalacao'
-import { resumoFinanceiro } from '../dominio/financas'
+import { resumoFinanceiro, type FontesDaVerba } from '../dominio/financas'
 import { FORMACOES } from '../dominio/formacoes'
 import { baseDaVerba, deduzirNaVerba, jaNaVerba, semAcento, type BaseDaVerba } from '../dominio/negocios'
 import { funcaoDe } from '../dominio/perfis'
@@ -38,11 +38,24 @@ export async function lerBaseDaVerba(): Promise<BaseDaVerba> {
   return baseDaVerba(importacoes, jogadores, base?.jogadores ?? [], registros)
 }
 
+/** O que `verbaDaTemporada` usa. A base de jogadores só é lida se algum registro não diz se a verba já o conta. */
+export async function lerFontesDaVerba(): Promise<FontesDaVerba> {
+  const [importacoes, lancamentos, transferencias] = await Promise.all([
+    repos.importacoes.listar(), repos.lancamentos.listar(), repos.transferencias.listar(),
+  ])
+  const falta = transferencias.some((t) => t.entrada === 'manual' && t.naVerbaDoSave === undefined)
+  const base = falta ? await lerBaseDaVerba() : baseDaVerba(importacoes, [], [], transferencias)
+  return { importacoes, lancamentos, transferencias, base }
+}
+
 /** Todo negócio digitado guarda se a verba do último save já o contava. */
 async function comMarcaDaVerba<T extends NovoRegistro<Transferencia>>(t: T): Promise<T> {
   if (t.entrada !== 'manual' || t.naVerbaDoSave !== undefined) return t
   const base = await lerBaseDaVerba()
-  return base.save ? { ...t, naVerbaDoSave: deduzirNaVerba({ ...t, id: t.id ?? '' }, base).sim } : t
+  if (!base.save) return t
+  const { sim, duvida } = deduzirNaVerba({ ...t, id: t.id ?? '' }, base)
+  // Sem dinheiro no negócio, o formulário não perguntou: fica sem marca, para perguntar se ele virar venda.
+  return duvida && t.tipo !== 'compra' && t.tipo !== 'venda' ? t : { ...t, naVerbaDoSave: sim }
 }
 
 async function contextoDe(t: Transferencia, { jogador, aindaNaoChegaram }: Opcoes): Promise<Contexto> {

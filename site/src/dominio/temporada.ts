@@ -40,6 +40,15 @@ export function temporadaAtual(temporadas: Temporada[]): Temporada {
   return temporadaNova(ultima ? `${ano(inicioDaTemporada(ultima.inicio)) + 1}-07-01` : PRIMEIRA_TEMPORADA)
 }
 
+/**
+ * A que as telas mostram: a aberta mais nova ou, com todas encerradas, a última, até haver jogo ou save da
+ * seguinte. Um registro novo, sem data, vai para `temporadaAtual`.
+ */
+export function temporadaMostrada(temporadas: Temporada[]): Temporada | null {
+  const emOrdem = [...temporadas].sort((a, b) => a.inicio.localeCompare(b.inicio))
+  return emOrdem.filter((t) => !t.encerrada).at(-1) ?? emOrdem.at(-1) ?? null
+}
+
 /** As metas da temporada. A inicial aparece mesmo antes de ser guardada; `guardadas` inclui as arquivadas. */
 export function metasDa(temporada: Temporada, guardadas: Meta[]): Meta[] {
   const id = `meta-inicial:${temporada.id}`

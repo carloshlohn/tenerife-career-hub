@@ -35,7 +35,7 @@ function Numeros({ dados }: { dados: DadosDeHoje }) {
     ? [['Posição', posicao === null ? null : `${posicao}º`], ['Pontos', pontos]]
     : [['Jogadores', jogadores]]
   itens.push([
-    'Verba',
+    dados.verbaEstimada ? 'Verba estimada' : 'Verba',
     verba === null ? null : <span title={formatarDinheiro(verba, moeda)}>{formatarDinheiroCurto(verba, moeda)}</span>,
   ])
   return (
@@ -48,6 +48,7 @@ function Numeros({ dados }: { dados: DadosDeHoje }) {
           </div>
         ))}
       </dl>
+      {dados.verbaEstimada && <p>{dados.verbaEstimada}</p>}
       {dados.pontosDosRegistros && <p>Pontos só dos jogos registrados.</p>}
       {dados.tabelaDe && <p>Tabela de {diaEMes(dados.tabelaDe)}. Importe o save para atualizar.</p>}
     </div>

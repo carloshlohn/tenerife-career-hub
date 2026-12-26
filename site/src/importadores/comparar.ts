@@ -8,6 +8,7 @@ import {
   type Foto,
   type Importacao,
   type Jogador,
+  type Lancamento,
   type Observado,
   type Partida,
   type Temporada,
@@ -19,6 +20,7 @@ import type { lerArquivo } from './lerArquivo'
 import { unirPartidas, type Uniao } from './unirPartidas'
 
 const TENERIFE = 260
+export const VERBAS = ['verba', 'verbaInicial', 'verbaSalarial'] as const
 
 export type ArquivoLido = Awaited<ReturnType<typeof lerArquivo>>
 
@@ -34,6 +36,7 @@ export interface EstadoCarreira {
   jogadores: Jogador[]
   observados: Observado[]
   transferencias: Transferencia[]
+  lancamentos: Lancamento[]
   partidas: Partida[]
   /** A base da importação anterior, que diz de onde veio quem chega. */
   baseAnterior: { dataCarreira: string; jogadores: JogadorSave[] } | null
@@ -112,6 +115,8 @@ export interface Previa {
   saveAntigo: boolean
   /** O mesmo arquivo da última importação. */
   repetida: boolean
+  /** Repetida, mas traz verbas que a importação guardada não tem. */
+  completaVerbas: boolean
   mudancas: Mudanca[]
   chegadas: Movimento[]
   saidas: Movimento[]
@@ -123,8 +128,8 @@ export interface Previa {
   /** Nome das temporadas que ficam para trás agora sem um save do fim delas. */
   temporadasSemFim: string[]
   partidas: Uniao
-  /** Registros com data posterior à do save, que podem ser arquivados. */
-  posteriores: { partidas: number; transferencias: number }
+  /** Registros de depois do save, que podem ser arquivados. `lancamentos`: só os que não são de uma transferência. */
+  posteriores: { partidas: number; transferencias: number; lancamentos: number }
   /** Jogos da liga que a tabela conta e o site não tem. */
   jogosFaltando: number
   /** Quem pode ter números incompletos na temporada. */
@@ -217,13 +222,30 @@ export const porDataDaCarreira = (a: Importacao, b: Importacao) =>
   a.dataCarreira.localeCompare(b.dataCarreira) || a.criadoEm.localeCompare(b.criadoEm)
 
 /**
+ * Ao voltar para o save: diz se um jogo, um negócio ou um lançamento digitado veio depois dele. Os formulários
+ * sugerem a data do último save, então o digitado na mesma data vale pela hora do registro: depois da primeira
+ * importação deste save (ou, se ele não foi importado, de outro da mesma data), ele aconteceu depois. A exceção é
+ * o negócio que o usuário marcou como já contado naquele save.
+ */
+export function veioDepoisDe(importacoes: Importacao[], data: string, sha256: string) {
+  const emOrdem = [...importacoes].sort((a, b) => a.criadoEm.localeCompare(b.criadoEm))
+  const deste = emOrdem.find((i) => i.sha256 === sha256) ?? emOrdem.find((i) => i.dataCarreira === data)
+  const seguinte = deste && emOrdem.find((i) => i.criadoEm > deste.criadoEm)
+  return (r: { data: string | null; entrada: string; criadoEm: string; naVerbaDoSave?: boolean }): boolean => {
+    if (r.data === null || r.data !== data) return r.data !== null && r.data > data
+    if (r.entrada !== 'manual' || !deste || r.criadoEm <= deste.criadoEm) return false
+    return !(r.naVerbaDoSave && (!seguinte || r.criadoEm < seguinte.criadoEm))
+  }
+}
+
+/**
  * A carreira como estava na importação mais nova até a data. O elenco vem das fotos dela. De quem não tem foto só
  * se sabe que estava fora: os dados guardados são de depois, então a origem fica desconhecida (clube vazio).
  */
-function comoEstava(atual: EstadoCarreira, data: string): EstadoCarreira | null {
+function comoEstava(atual: EstadoCarreira, data: string, depois: ReturnType<typeof veioDepoisDe>): EstadoCarreira | null {
   const ultimaImportacao = atual.importacoes.filter((i) => i.dataCarreira <= data).sort(porDataDaCarreira).at(-1)
   if (!ultimaImportacao) return null
-  const transferencias = atual.transferencias.filter((t) => t.data <= data)
+  const transferencias = atual.transferencias.filter((t) => !depois(t))
   const fotos = new Map(
     atual.fotos.filter((f) => f.data === ultimaImportacao.dataCarreira).map((f) => [f.jogadorChave, f.jogador]),
   )
@@ -253,9 +275,10 @@ function comoEstava(atual: EstadoCarreira, data: string): EstadoCarreira | null 
 /** Transferências entre a importação que sobrevive à volta e o save, com os detalhes do registro que será arquivado. */
 function propostasAoVoltar(atual: EstadoCarreira, arquivo: ArquivoLido): Transferencia[] {
   const data = arquivo.dados.dataCarreira
-  const antes = comoEstava(atual, data)
+  const depois = veioDepoisDe(atual.importacoes, data, arquivo.cabecalho.sha256)
+  const antes = comoEstava(atual, data, depois)
   if (!antes) return []
-  const arquivadas = atual.transferencias.filter((t) => t.data > data).sort(porDataDeRegistro)
+  const arquivadas = atual.transferencias.filter(depois).sort(porDataDeRegistro)
   return comparar(antes, arquivo).propostas.map((p) => {
     const mesma = arquivadas.find(
       (t) =>
@@ -450,15 +473,18 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
   ).length
 
   const propostasDaVolta = saveAntigo ? propostasAoVoltar(atual, arquivo) : []
-  // Ao voltar, o que tem data depois do save é arquivado e não se completa.
-  const completaveis = saveAntigo ? atual.transferencias.filter((t) => t.data <= hoje) : atual.transferencias
+  // Ao voltar, o que veio depois do save é arquivado e não se completa.
+  const depois = veioDepoisDe(atual.importacoes, hoje, cabecalho.sha256)
+  const completaveis = saveAntigo ? atual.transferencias.filter((t) => !depois(t)) : atual.transferencias
+  const repetida = ultima?.sha256 === cabecalho.sha256
 
   return {
     arquivo,
     baseadaEm: ultima?.id ?? null,
     primeira,
     saveAntigo,
-    repetida: ultima?.sha256 === cabecalho.sha256,
+    repetida,
+    completaVerbas: repetida && VERBAS.some((v) => ultima[v] == null && dados[v] !== null),
     mudancas,
     chegadas,
     saidas,
@@ -468,8 +494,9 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     temporadasSemFim: saveAntigo ? [] : semFimAoChegarEm(atual, hoje),
     partidas,
     posteriores: {
-      partidas: atual.partidas.filter((p) => p.data !== null && p.data > hoje).length,
-      transferencias: atual.transferencias.filter((t) => t.data > hoje).length,
+      partidas: atual.partidas.filter(depois).length,
+      transferencias: atual.transferencias.filter(depois).length,
+      lancamentos: atual.lancamentos.filter((l) => l.transferenciaId === null && depois(l)).length,
     },
     jogosFaltando,
     notasPodemFaltar: [...incompletos],

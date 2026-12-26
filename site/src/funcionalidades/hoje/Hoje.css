@@ -36,7 +36,8 @@
 .hoje-numeros dt { color: var(--sobre-azul-2); font-size: 0.9375rem; }
 .hoje-numeros dd { margin: 0; font: 700 2.25rem / 1.1 var(--fonte-display); font-stretch: 90%; white-space: nowrap; }
 .hoje-numeros dd .hoje-falta { font: 400 1.0625rem / 2.3 var(--fonte); }
-.hoje-numeros p { margin-top: var(--e1); color: var(--sobre-azul-2); font-size: var(--t-pequeno); text-align: right; }
+/* A frase quebra na largura dos números, sem alargar o bloco. */
+.hoje-numeros p { contain: inline-size; margin-top: var(--e1); color: var(--sobre-azul-2); font-size: var(--t-pequeno); text-align: right; }
 
 .hoje-corpo {
   display: grid;

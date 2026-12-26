@@ -70,17 +70,18 @@ function Geral({ dados, ano, registrar }: { dados: DadosDaTemporada | undefined;
   const [encerrando, setEncerrando] = useState(false)
   const [falha, setFalha] = useState<string | null>(null)
   const fechar = useCallback(() => setEncerrando(false), [])
-  const temporada = dados && (dados.temporadas.find((t) => t.inicio.startsWith(ano ?? '-')) ?? dados.atual)
+  const temporada = dados && (dados.temporadas.find((t) => t.inicio.startsWith(ano ?? '-')) ?? dados.mostrada)
   const inicio = temporada?.inicio ?? PRIMEIRA_TEMPORADA
   const encerrados = temporada ? jogosEncerrados(dados.partidas, temporada.id) : []
   const temJogos = dados?.partidas.some((p) => p.temporadaId === temporada?.id) ?? false
   const posicao = temporada && posicaoNaLiga(dados.classificacoes, temporada)
   const daLiga = resumir(encerrados.filter((j) => j.tipo === 'liga'))
-  const oficiais = temporada?.resumo ?? resumir(encerrados.filter((j) => j.tipo !== 'amistoso'), posicao?.valor)
+  // Numa temporada reaberta por uma versão anterior, o resumo gravado pode ter ficado: ele só vale encerrada.
+  const gravado = temporada?.encerrada ? temporada.resumo : null
+  const oficiais = gravado ?? resumir(encerrados.filter((j) => j.tipo !== 'amistoso'), posicao?.valor)
   const pontos = posicao?.linha?.pontos ?? (daLiga.jogos > 0 ? pontosDe(daLiga) : null)
 
-  // Um resumo gravado como parcial continua assim, mesmo que os jogos cheguem depois.
-  const parcial = temporada !== undefined && dados !== undefined && (temporada.resumo?.parcial === true || temporadaParcial(temporada, dados))
+  const parcial = temporada !== undefined && dados !== undefined && (gravado?.parcial === true || temporadaParcial(temporada, dados))
   const marca = parcial && <small className="temporada-parcial">parcial</small>
   const pontosDosJogos = posicao?.linha == null && pontos !== null
 
@@ -155,7 +156,7 @@ function Geral({ dados, ano, registrar }: { dados: DadosDaTemporada | undefined;
               <ResumoSliders />
             </Assunto>
             <Assunto titulo="Finanças">
-              <Financas key={temporada.id} temporada={temporada} atual={temporada.id === dados.atual.id} />
+              <Financas key={temporada.id} temporada={temporada} atual={temporada.id === dados.mostrada.id} />
             </Assunto>
           </div>
         </div>

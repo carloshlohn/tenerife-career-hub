@@ -1,10 +1,12 @@
 // O que a página Hoje mostra, calculado dos registros guardados.
 import type { Moeda, Partida } from '../../dados/modelos'
 import { repos } from '../../dados/repositorios'
+import { lerFontesDaVerba } from '../../dados/transferencias'
 import { inicioDaTemporada, nomeDaTemporadaEm } from '../../dominio/calendario'
 import { observar, type Observacao } from '../../dominio/diretor'
 import { lugares } from '../../dominio/escalacao'
 import { maioresMudancas, serieEvolucao } from '../../dominio/estatisticas'
+import { explicarVerba, verbaDaTemporada } from '../../dominio/financas'
 import { FORMACOES } from '../../dominio/formacoes'
 import { depoisDaTabela, jaJogada, jogosEncerrados, jogosSemPlacar, porData, resultadoDe, ultimaTabela, type Jogado } from '../../dominio/mar'
 import { carregarElenco, dadosDe, nomeCurto, nomeDe, taticaVazia } from '../elenco/dadosElenco'
@@ -46,7 +48,9 @@ export interface DadosDeHoje {
   pontosDosRegistros: boolean
   /** Data da tabela, quando já há jogo da liga depois dela. */
   tabelaDe: string | null
+  /** O que resta da verba, e por que é uma estimativa quando não é o número do save. */
   verba: number | null
+  verbaEstimada: string | null
   jogadores: number
   pendencias: Pendencia[]
   subiram: Subida[]
@@ -76,7 +80,7 @@ function textoDe(o: Observacao, nomes: Map<number, string>): string {
 const URGENCIA: Record<Observacao['tipo'], number> = { sucessao: 0, profundidade: 1, contrato: 2, encaixe: 3 }
 
 export async function carregarHoje(): Promise<DadosDeHoje> {
-  const [dados, classificacoes] = await Promise.all([carregarElenco(), repos.classificacoes.listar()])
+  const [dados, classificacoes, fontes] = await Promise.all([carregarElenco(), repos.classificacoes.listar(), lerFontesDaVerba()])
   const { partidas, temporadaId, temporadas, fotos, pesos, moeda } = dados
   const encerrados = jogosEncerrados(partidas, temporadaId)
   const liga = encerrados.filter((p) => p.tipo === 'liga')
@@ -84,6 +88,7 @@ export async function carregarHoje(): Promise<DadosDeHoje> {
   // O usuário pode registrar jogos depois do último save.
   const hoje = [dados.hoje, tabela?.data ?? '', ...encerrados.flatMap((p) => p.data ?? [])].sort().at(-1)!
   const temporada = temporadas.find((t) => t.id === temporadaId)
+  const verba = temporada ? verbaDaTemporada(temporada, fontes) : null
   // Antes do primeiro jogo, a tabela é só uma lista: não diz posição nem pontos.
   const linha = tabela?.linhas.find((l) => l.clubeId === TENERIFE && l.jogos > 0)
 
@@ -136,7 +141,8 @@ export async function carregarHoje(): Promise<DadosDeHoje> {
     pontos: linha?.pontos ?? (liga.length > 0 ? pontosDosJogos : null),
     pontosDosRegistros: !linha && liga.length > 0,
     tabelaDe: tabela && linha && liga.some((p) => depoisDaTabela(p, tabela)) ? tabela.data : null,
-    verba: temporada?.verbaTransferencias ?? null,
+    verba: verba?.restante ?? null,
+    verbaEstimada: verba && explicarVerba(verba),
     jogadores: elenco.length,
     pendencias,
     subiram,

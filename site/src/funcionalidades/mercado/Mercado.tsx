@@ -60,7 +60,7 @@ const VISTAS = ['busca', 'observados', 'negociacoes', 'comparar', 'jogador'] as 
 const numeroOuNulo = (texto: string | null) => (texto !== null && /^\d+$/.test(texto) ? Number(texto) : null)
 
 function Telas({ dados }: { dados: DadosDoMercado }) {
-  const { elenco, ctx, verba, verbaSalarial, moeda, porId, observados, jogadorObservado } = dados
+  const { elenco, ctx, verba, verbaEstimada, verbaSalarial, faltaReimportar, moeda, porId, observados, jogadorObservado } = dados
   const { resto, parametros } = useRota()
   const consulta = parametros.toString()
   const vista = VISTAS.find((v) => v === resto[0]) ?? (parametros.has('posicao') ? 'busca' : 'melhores')
@@ -135,12 +135,14 @@ function Telas({ dados }: { dados: DadosDoMercado }) {
             </label>
             <p>
               {tetos.salario === null
-                ? 'Sem limite de salário, porque o save não trouxe a verba salarial. Overall de até'
+                ? faltaReimportar
+                  ? 'Sem limite de salário: importe o save outra vez para trazer a verba. Overall de até'
+                  : 'Sem limite de salário, porque o save não trouxe a verba salarial. Overall de até'
                 : `Salário de até ${formatarDinheiro(tetos.salario, moeda)} por semana, overall de até`} {tetos.overall ?? 'não informado'}
               {tetos.potencial !== null && <> e, até os 24 anos, potencial de até {tetos.potencial}</>}.
               {verbaLimita ? ' O salário vem da verba; o resto, dos maiores do seu elenco.' : ' São os maiores do seu elenco.'}
               {' '}Emprestados ficam fora. O save não traz o preço: confira no jogo
-              {verba !== null && <>, com {formatarDinheiro(verba, moeda)} de verba</>}.
+              {verba !== null && <>, com {formatarDinheiro(verba, moeda)} de verba{verbaEstimada && ' estimada'}</>}.{verbaEstimada && ` ${verbaEstimada}`}
             </p>
             {verbaLimita && <Controle rotulo="Quem sairia" dica="Libera o salário dele">
               {(id) => (

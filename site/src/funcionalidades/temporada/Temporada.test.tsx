@@ -199,8 +199,16 @@ test('encerrar mostra o resumo, e reabrir volta a aceitar jogos', async () => {
   expect(painel.getByText(/2 jogos oficiais: 1 vitória, 1 empate e 0 derrotas/)).toBeInTheDocument()
   await userEvent.click(painel.getByLabelText('Não cumprida'))
   await userEvent.click(painel.getByRole('button', { name: 'Encerrar temporada' }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'Temporada 2027/28' })).toBeInTheDocument()
+  expect(await screen.findByText(/^Encerrada em 12 de setembro/)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Temporada 2026/27' })).toBeInTheDocument()
 
+  // Hoje fica na mesma; a seguinte continua à mão, na lista.
+  window.location.hash = '#/hoje'
+  expect(await screen.findByText('Quem subiu')).toBeInTheDocument()
+  expect(screen.getByText('Portela', { selector: '.placar *' })).toBeInTheDocument()
+  window.location.hash = '#/temporada'
+  await userEvent.selectOptions(await screen.findByLabelText('Ver outra temporada'), '2027')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Temporada 2027/28' })).toBeInTheDocument()
   await userEvent.selectOptions(screen.getByLabelText('Ver outra temporada'), '2026')
   await userEvent.click(await screen.findByRole('button', { name: 'Reabrir temporada' }))
   expect(await screen.findByRole('button', { name: 'Registrar jogo' })).toBeInTheDocument()

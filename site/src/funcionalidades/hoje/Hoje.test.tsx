@@ -8,6 +8,7 @@ import { partida } from '../../dados/backup.test-util'
 import { db } from '../../dados/banco'
 import { chaveJogador, novoRegistro, type Foto, type Jogador, type Partida } from '../../dados/modelos'
 import { repos } from '../../dados/repositorios'
+import { registrarTransferencia } from '../../dados/transferencias'
 import type { Jogado } from '../../dominio/mar'
 import { atalhoRLigado } from '../../estrutura/atalhoR'
 import { autoresDosGols } from './dadosHoje'
@@ -274,4 +275,27 @@ test('se o navegador não deixa salvar, o atalho desliga nesta visita e a tela d
   await userEvent.click(desligar)
   expect(atalhoRLigado()).toBe(true)
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('a verba desconta o que foi comprado depois do save, avisa que é estimativa e diz o que falta', async () => {
+  await temporada()
+  await repos.temporadas.salvar({ ...(await repos.temporadas.listar())[0]!, verbaTransferencias: 1_400_000 })
+  await repos.importacoes.salvar({
+    ...novoRegistro('jogo', 'importada'), dataCarreira: '2026-07-01', geradoEm: '', sha256: 'a', temporadaId: 't1', descartados: 0,
+    incompletos: [], jogosNaoLidos: [], estatisticasLidas: true, cedidos: [], avisos: [], verba: 1_400_000,
+  })
+  const { unmount } = render(<Hoje registrar={() => {}} />)
+  expect((await screen.findByText('Verba')).parentElement).toHaveTextContent('$ 1,4 mi')
+  unmount()
+
+  await new Promise((pronto) => setTimeout(pronto, 5))
+  const compra = {
+    jogadorId: 0, nome: 'Dino', sentido: 'entrada', tipo: 'compra', salario: null, clube: null, data: '2026-07-01',
+    temporadaId: 't1', janela: 'verao', justificativa: null,
+  } as const
+  await registrarTransferencia({ ...novoRegistro('jogo', 'manual'), ...compra, valor: 500_000 })
+  await registrarTransferencia({ ...novoRegistro('jogo', 'manual'), ...compra, nome: 'Outro', valor: null })
+  render(<Hoje registrar={() => {}} />)
+  expect((await screen.findByText('Verba estimada')).parentElement).toHaveTextContent('$ 900 mil')
+  expect(screen.getByText(/Verba do save de 1º de julho com o que você registrou depois\. Falta o valor de um negócio\./)).toBeInTheDocument()
 })

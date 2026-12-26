@@ -6,6 +6,7 @@ import type { JogadorSave } from '../../contrato/arquivoSave'
 import { registrosComProblema } from '../../dados/backup'
 import { chaveJogador, novoRegistro } from '../../dados/modelos'
 import { repos } from '../../dados/repositorios'
+import { registrarTransferencia } from '../../dados/transferencias'
 import { atributos, jogador } from '../../dominio/fabrica.test-util'
 import { acharJogadores } from './dadosMercado'
 import { Mercado } from './Mercado'
@@ -127,6 +128,25 @@ test('sem a verba salarial no save, não há limite de salário, e a tela diz is
   render(<Mercado />)
   expect(await screen.findByText(/Sem limite de salário, porque o save não trouxe a verba salarial/)).toBeInTheDocument()
   expect(screen.getByText(/Fora do alcance: 1 pelo nível/)).toBeInTheDocument()
+})
+
+test('importação de antes de o site guardar as verbas: pede o save outra vez', async () => {
+  const { verbaSalarial: _, ...antiga } = (await repos.importacoes.listar())[0]!
+  await repos.importacoes.salvar(antiga)
+  render(<Mercado />)
+  expect(await screen.findByText(/Sem limite de salário: importe o save outra vez para trazer a verba/)).toBeInTheDocument()
+  expect(screen.queryByText(/o save não trouxe/)).not.toBeInTheDocument()
+})
+
+test('a verba do Mercado desconta a compra registrada depois do save, como estimativa', async () => {
+  await new Promise((pronto) => setTimeout(pronto, 5))
+  await registrarTransferencia({
+    ...novoRegistro('jogo', 'manual'), jogadorId: 0, nome: 'Dino', sentido: 'entrada', tipo: 'compra', valor: 400_000,
+    salario: null, clube: null, data: '2026-07-01', temporadaId: 't1', janela: 'verao', justificativa: null,
+  })
+  render(<Mercado />)
+  expect(await screen.findByText(/com \$ 600\.000 de verba estimada/)).toBeInTheDocument()
+  for (const repo of [repos.transferencias, repos.lancamentos]) await repo.remover((await repo.listar()).map((r) => r.id))
 })
 
 test('"Ver todos" abre com o mesmo encaixe mínimo; fora do alcance, o emprestado aparece marcado', async () => {

@@ -146,3 +146,40 @@ test('vale o que o usuário marcou, até uma importação mais nova', async () =
   await screen.findByText(/Verba no save/)
   expect(linha('Gasto desde o save')).toHaveTextContent('$ 0')
 })
+
+test('a verba restante é uma estimativa quando há movimento depois do save, e diz o que falta', async () => {
+  await importar([])
+  const { unmount } = render(<Financas temporada={temporada} atual />)
+  await screen.findByText(/Verba no save/)
+  expect(screen.queryByText('Verba restante estimada')).not.toBeInTheDocument()
+  unmount()
+
+  await registrarTransferencia(negocio({ valor: 1200 }))
+  await registrarTransferencia(negocio({ nome: 'Outro', valor: null }))
+  render(<Financas temporada={temporada} atual />)
+  await screen.findByText(/Verba no save/)
+  expect(linha('Verba restante estimada')).toHaveTextContent('$ 3.800 (falta o valor de 1)')
+})
+
+test('importação de antes de o site guardar as verbas pede o save outra vez', async () => {
+  await importar([])
+  const { verba: _, ...antiga } = (await repos.importacoes.listar())[0]!
+  await repos.importacoes.salvar(antiga)
+  const { unmount } = render(<Financas temporada={temporada} atual />)
+  expect(await screen.findByText(/Importe o save outra vez para trazer a verba/)).toBeInTheDocument()
+  unmount()
+
+  // Com as verbas nulas, foi o save que não trouxe: importar de novo não adianta.
+  await repos.importacoes.salvar({ ...antiga, verba: null, verbaInicial: null, verbaSalarial: null })
+  render(<Financas temporada={temporada} atual />)
+  await screen.findByText(/Verba no save/)
+  expect(screen.queryByText(/outra vez/)).not.toBeInTheDocument()
+})
+
+test('a verba de salários vem com a explicação de por que ela não é a folha', async () => {
+  await importar([jogador(1, { salario: 900 })])
+  const [save] = await repos.importacoes.listar()
+  await repos.importacoes.salvar({ ...save!, verbaSalarial: 96 })
+  render(<Financas temporada={temporada} atual />)
+  expect(await screen.findByText(/verba de salários é a de transferências dividida por 52 semanas/)).toBeInTheDocument()
+})

@@ -24,7 +24,7 @@ interface Propriedades {
 
 /** Tudo sobre um alvo: o encaixe explicado, os dados do jogo e o que o usuário anota sobre ele. */
 export function Ficha({ dados, jogador: j, alvo, aoFechar }: Propriedades) {
-  const { elenco, titulares, vagas, ctx, moeda, verba, observados } = dados
+  const { elenco, titulares, vagas, ctx, moeda, verba, verbaEstimada, observados } = dados
   const posicao = alvo.posicao ?? j.posicoes[0] ?? null
   const guardado = observados.get(chaveDe(j))
   const [campos, setCampos] = useState<CamposDoObservado>(() =>
@@ -98,7 +98,7 @@ export function Ficha({ dados, jogador: j, alvo, aoFechar }: Propriedades) {
           {j.donoId !== null && <><dt>Empréstimo</dt><dd>emprestado ao clube atual</dd></>}
           <dt>Salário</dt><dd>{porSemana(j.salario, moeda).replace(/^salário /, '')}</dd>
           <dt>Cláusula</dt><dd>{formatarDinheiro(j.clausula, moeda)}</dd>
-          <dt>Preço</dt><dd>ver no jogo{verba !== null && `; sua verba é ${formatarDinheiro(verba, moeda)}`}</dd>
+          <dt>Preço</dt><dd>ver no jogo{verba !== null && `; sua verba ${verbaEstimada ? 'estimada ' : ''}é ${formatarDinheiro(verba, moeda)}`}</dd>
           <dt>Idade</dt><dd>{anos === null ? 'não informada' : `${anos} anos`}</dd>
           <dt>Posições</dt><dd>{siglas(j) || 'não informadas'}</dd>
           <dt>Overall</dt><dd>{j.overall}, {descreverPotencial(j, ctx.hoje)}</dd>
@@ -117,7 +117,7 @@ export function Ficha({ dados, jogador: j, alvo, aoFechar }: Propriedades) {
             <CampoNumero dinheiro rotulo="Preço no jogo" valor={campos.preco} aoMudar={(preco) => mudar({ preco })} />
             <CampoNumero dinheiro rotulo="Pagar até" valor={campos.precoMaximo} aoMudar={(precoMaximo) => mudar({ precoMaximo })} />
           </div>
-          {campos.preco !== null && verba !== null && campos.preco > verba && <p className="mercado-aviso">O preço passa da verba atual.</p>}
+          {campos.preco !== null && verba !== null && campos.preco > verba && <p className="mercado-aviso">O preço passa da sua verba{verbaEstimada && ' estimada'}.</p>}
           <Controle rotulo="Anotação">
             {(id) => <textarea id={id} className="controle" rows={3} maxLength={2000} value={campos.anotacao ?? ''} onChange={(e) => mudar({ anotacao: e.target.value })} />}
           </Controle>

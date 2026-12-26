@@ -3,11 +3,10 @@ import { useState, type FormEvent } from 'react'
 import { novoRegistro, type Lancamento, type Temporada } from '../../dados/modelos'
 import { obterMoeda } from '../../dados/preferencias'
 import { repos } from '../../dados/repositorios'
-import { lerBaseDaVerba, removerLancamento, salvarLancamento } from '../../dados/transferencias'
+import { lerFontesDaVerba, removerLancamento, salvarLancamento } from '../../dados/transferencias'
 import { useRepo } from '../../dados/useRepo'
 import { diaEMes } from '../../dominio/datas'
-import { resumoFinanceiro } from '../../dominio/financas'
-import { jaNaVerba } from '../../dominio/negocios'
+import { emDinheiro, resumoFinanceiro, verbaDaTemporada } from '../../dominio/financas'
 import { Botao } from '../../ui/Botao'
 import { formatarDinheiro } from '../../ui/dinheiro'
 import '../mercado/mercado.css'
@@ -15,11 +14,8 @@ import { CampoNumero, Controle } from '../mercado/partes'
 import './financas.css'
 
 async function carregar() {
-  const [lancamentos, transferencias, importacoes, jogadores, moeda] = await Promise.all([
-    repos.lancamentos.listar(), repos.transferencias.listar(), repos.importacoes.listar(), repos.jogadores.listar(),
-    obterMoeda(),
-  ])
-  return { lancamentos, transferencias, importacoes, moeda, jogadores, verba: await lerBaseDaVerba() }
+  const [fontes, jogadores, moeda] = await Promise.all([lerFontesDaVerba(), repos.jogadores.listar(), obterMoeda()])
+  return { fontes, jogadores, moeda }
 }
 
 const TIPOS = {
@@ -35,24 +31,19 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
   if (erro) return <p role="alert">Não deu para ler as finanças. {erro.message}</p>
   if (!dados) return <p className="ausente">Abrindo as finanças.</p>
 
-  const { moeda } = dados
+  const { moeda, fontes } = dados
   const elenco = dados.jogadores.filter((j) => j.noElenco).map((j) => j.jogador)
   const daqui = <T extends { temporadaId: string }>(lista: T[]) => lista.filter((r) => r.temporadaId === temporada.id)
-  const lancamentos = daqui(dados.lancamentos).sort((a, b) => b.data.localeCompare(a.data) || b.criadoEm.localeCompare(a.criadoEm))
-  const save = daqui(dados.importacoes)
-    .sort((a, b) => a.dataCarreira.localeCompare(b.dataCarreira) || a.criadoEm.localeCompare(b.criadoEm))
-    .at(-1) ?? null
-  const negocios = new Map(dados.transferencias.map((t) => [t.id, t]))
-  const foraDaVerba = lancamentos.filter(
-    (l) => !jaNaVerba(l, negocios.get(l.transferenciaId ?? '') ?? null, dados.verba),
-  )
-  // Compra é sempre saída e venda, entrada; nos outros, o sinal diz.
-  const emDinheiro = (l: (typeof lancamentos)[number]) => (l.tipo === 'compra' ? -l.valor : l.valor)
-  const gastos = foraDaVerba.map((l) => -emDinheiro(l)).filter((v) => v > 0)
-  const recebidos = foraDaVerba.map(emDinheiro).filter((v) => v > 0)
+  const lancamentos = daqui(fontes.lancamentos).sort((a, b) => b.data.localeCompare(a.data) || b.criadoEm.localeCompare(a.criadoEm))
+  const verba = verbaDaTemporada(temporada, fontes)
+  const { save, gastos, recebidos } = verba
   const total = (valores: number[]) => valores.reduce((a, b) => a + b, 0)
-  const semValor = daqui(dados.transferencias).filter((t) => (t.tipo === 'compra' || t.tipo === 'venda') && t.valor === null)
-  const semValorFora = semValor.filter((t) => !jaNaVerba(t, t, dados.verba))
+  const semValor = daqui(fontes.transferencias).filter((t) => (t.tipo === 'compra' || t.tipo === 'venda') && t.valor === null)
+  const semValorFora = verba.semValor
+  // Os campos não existem na importação feita antes de o site guardar as verbas; nulos, o save é que não as trouxe.
+  // Só a última importação é completada ao importar o mesmo save.
+  const faltaReimportar = save !== null && save.criadoEm === fontes.base.save?.criadoEm &&
+    [save.verba, save.verbaInicial, save.verbaSalarial].includes(undefined)
   const doMercado = lancamentos.filter((l) => l.tipo !== 'outro')
 
   const { saldoMercado, folha } = resumoFinanceiro(lancamentos, elenco)
@@ -69,12 +60,15 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
       : <>{dinheiro(valor)}<span className="ausente">, parcial {falta}</span></>
   }
   const numeros = [
-    [save ? `Verba no save de ${diaEMes(save.dataCarreira)}` : 'Verba de transferências', dinheiro(save?.verba)],
+    [save ? `Verba no save de ${diaEMes(save.dataCarreira)}` : 'Verba de transferências', dinheiro(verba.verba)],
     ...(save
       ? [
           ['Gasto desde o save', somaDe(total(gastos), gastos.length, semValorFora.filter((t) => t.tipo === 'compra').length)],
           ['Recebido desde o save', somaDe(total(recebidos), recebidos.length, semValorFora.filter((t) => t.tipo === 'venda').length)],
         ] as const
+      : []),
+    ...(verba.estimada
+      ? [['Verba restante estimada', <>{dinheiro(verba.restante)}{semValorFora.length > 0 && <span className="ausente"> (falta o valor de {semValorFora.length})</span>}</>]] as const
       : []),
     ['Vendas menos compras na temporada', somaDe(saldoMercado, doMercado.length, semValor.length)],
     ['Verba inicial da temporada', dinheiro(save?.verbaInicial)],
@@ -97,6 +91,16 @@ export function Financas({ temporada, atual }: { temporada: Temporada; atual: bo
         <p className="temporada-nota">
           A verba já desconta o que veio no save, o que foi registrado antes dele e o que o elenco dele mostra; gasto e
           recebido contam só o resto.
+        </p>
+      )}
+      {faltaReimportar && (
+        <p className="aviso">
+          <span>Importe o save outra vez para trazer a verba que falta aqui. <a href="#/hoje">Importar em Hoje</a></span>
+        </p>
+      )}
+      {atual && save?.verbaSalarial != null && (
+        <p className="temporada-nota">
+          A verba de salários é a de transferências dividida por 52 semanas; a folha é outra conta, a soma dos salários do elenco.
         </p>
       )}
       {semValor.length > 0 && (

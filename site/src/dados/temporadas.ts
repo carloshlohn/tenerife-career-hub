@@ -321,22 +321,47 @@ export function encerrarTemporada(id: string, metas: Record<string, 'cumprida' |
       const situacao = metas[meta.id]
       if (situacao) await gravarMeta({ ...meta, situacao })
     }
-    const partidas = await repos.partidas.listar()
-    const classificacoes = await repos.classificacoes.listar()
-    const oficiais = jogosEncerrados(partidas, id).filter((j) => j.tipo !== 'amistoso')
-    const parcial = temporadaParcial(temporada, { partidas, classificacoes, importacoes: await repos.importacoes.listar() })
-    const resumo: ResumoTemporada = {
-      ...resumir(oficiais, posicaoNaLiga(classificacoes, temporada).valor), ...(parcial ? { parcial } : {}),
+    await gravarResumo(temporada, await resumoDe(temporada))
+  })
+}
+
+/** O resumo da temporada pelos jogos oficiais, pela tabela e pela posição digitada, como estão guardados agora. */
+async function resumoDe(temporada: Temporada): Promise<ResumoTemporada> {
+  const partidas = await repos.partidas.listar()
+  const classificacoes = await repos.classificacoes.listar()
+  const oficiais = jogosEncerrados(partidas, temporada.id).filter((j) => j.tipo !== 'amistoso')
+  const parcial = temporadaParcial(temporada, { partidas, classificacoes, importacoes: await repos.importacoes.listar() })
+  return { ...resumir(oficiais, posicaoNaLiga(classificacoes, temporada).valor), ...(parcial ? { parcial } : {}) }
+}
+
+async function gravarResumo(temporada: Temporada, resumo: ResumoTemporada) {
+  const { id } = temporada
+  const fim = await ultimoDia(id)
+  await repos.temporadas.salvar({ ...temporada, encerrada: true, fim, resumo })
+  await acertar(
+    [{
+      id: `fim:${id}`, tipo: 'fimDeTemporada', refId: id, temporadaId: id, data: fim, entrada: 'manual',
+      dados: { temporada: nomeDaTemporadaEm(temporada.inicio), ...resumo },
+    }],
+    (a) => a.id === `fim:${id}`,
+  )
+}
+
+/**
+ * Refaz o resumo das temporadas encerradas que ganharam jogos ou tabela depois do encerramento. O resumo só tem
+ * contas: o que o usuário digitou fica nos jogos e na temporada. Chame depois de importar; repetir não muda nada.
+ */
+export function atualizarResumos(): Promise<void> {
+  return emTransacao(async () => {
+    for (const temporada of await repos.temporadas.listar()) {
+      const antes = temporada.resumo
+      if (!temporada.encerrada || !antes) continue
+      const resumo = await resumoDe(temporada)
+      // Um resumo com mais jogos do que os guardados sabe mais do que a conta nova.
+      if (resumo.jogos < antes.jogos) continue
+      const iguais = (Object.keys({ ...antes, ...resumo }) as (keyof ResumoTemporada)[]).every((c) => antes[c] === resumo[c])
+      if (!iguais) await gravarResumo(temporada, resumo)
     }
-    const fim = await ultimoDia(id)
-    await repos.temporadas.salvar({ ...temporada, encerrada: true, fim, resumo })
-    await acertar(
-      [{
-        id: `fim:${id}`, tipo: 'fimDeTemporada', refId: id, temporadaId: id, data: fim, entrada: 'manual',
-        dados: { temporada: nomeDaTemporadaEm(temporada.inicio), ...resumo },
-      }],
-      (a) => a.id === `fim:${id}`,
-    )
   })
 }
 

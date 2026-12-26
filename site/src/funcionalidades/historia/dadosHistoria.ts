@@ -4,6 +4,7 @@ import { obterMoeda } from '../../dados/preferencias'
 import { emTransacao, repos } from '../../dados/repositorios'
 import { jogosEncerrados, jogosSemPlacar, ultimaTabela, type Jogado } from '../../dominio/mar'
 import { emOrdem, escreverPendentes, estaDesatualizado, gerarTexto, type Contexto } from '../../dominio/narrativa'
+import { temporadaMostrada } from '../../dominio/temporada'
 
 export interface Entrada {
   acontecimento: Acontecimento
@@ -90,7 +91,7 @@ export async function carregarHistoria(): Promise<DadosDaHistoria> {
     if (!texto) return []
     return [{ acontecimento, texto, desatualizado: estaDesatualizado(texto, acontecimento, contextoDe(acontecimento)) }]
   })
-  const atual = [...temporadas].sort((a, b) => a.inicio.localeCompare(b.inicio)).at(-1)
+  const atual = temporadaMostrada(temporadas)
   const liga = atual ? jogosEncerrados(partidas, atual.id).filter((p) => p.tipo === 'liga') : []
   return {
     cronica,

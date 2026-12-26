@@ -4,14 +4,17 @@ import type {
 } from '../../dados/modelos'
 import { obterPesos } from '../../dados/preferencias'
 import { repos } from '../../dados/repositorios'
-import { temporadaAtual } from '../../dominio/temporada'
+import { temporadaAtual, temporadaMostrada } from '../../dominio/temporada'
 import { dadosDe, nomeDe } from '../elenco/dadosElenco'
 
 export interface DadosDaTemporada {
   partidas: Partida[]
   /** Da mais antiga à mais nova; inclui a atual, mesmo que ainda não esteja guardada. */
   temporadas: Temporada[]
+  /** A que recebe um registro novo sem data. */
   atual: Temporada
+  /** A que a página abre: a mesma de Hoje. */
+  mostrada: Temporada
   jogadores: Jogador[]
   taticas: Tatica[]
   classificacoes: Classificacao[]
@@ -31,10 +34,11 @@ export async function carregarTemporada(): Promise<DadosDaTemporada> {
     repos.sliders.listar(), obterPesos(),
   ])
   const atual = temporadaAtual(temporadas)
+  const mostrada = temporadaMostrada(temporadas) ?? atual
   if (!temporadas.some((t) => t.id === atual.id)) temporadas.push(atual)
   temporadas.sort((a, b) => a.inicio.localeCompare(b.inicio))
   return {
-    partidas, temporadas, atual, jogadores, taticas, classificacoes, metas, importacoes, sliders, pesos,
+    partidas, temporadas, atual, mostrada, jogadores, taticas, classificacoes, metas, importacoes, sliders, pesos,
     nomes: new Map(jogadores.map((j) => [j.id, nomeDe(dadosDe(j))])),
   }
 }

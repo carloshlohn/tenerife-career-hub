@@ -6,6 +6,8 @@ import { copiasDeAntes } from '../dados/copiaAutomatica'
 import { novoRegistro, type Partida, type Transferencia } from '../dados/modelos'
 import { partidaImportada, salvarPartidas } from '../dados/partidas'
 import { repos } from '../dados/repositorios'
+import { encerrarTemporada } from '../dados/temporadas'
+import { registrarTransferencia } from '../dados/transferencias'
 import { aplicar, prepararPrevia, ultimaImportacao } from './aplicar'
 import { doElenco, salvarNaData, tirar, trazer, type Ajuste } from './carreira.test-util'
 import { chaveDe, type Escolhas, type Previa } from './comparar'
@@ -609,6 +611,56 @@ describe('save antigo', () => {
     expect(chaves.length).toBeGreaterThan(0)
   })
 
+  /** Um negócio digitado, com a data que o formulário sugere: a do último save. */
+  const digitado = async (nome: string, dados: Partial<Transferencia> = {}) => {
+    await new Promise((pronto) => setTimeout(pronto, 5))
+    const t: Transferencia = {
+      ...novoRegistro('jogo', 'manual'), jogadorId: 0, nome, sentido: 'entrada', tipo: 'compra', valor: 500_000, salario: null,
+      clube: null, data: '2026-08-15', temporadaId: (await repos.temporadas.listar())[0]?.id ?? 'temporada:2026-07-01',
+      janela: 'verao', justificativa: null, ...dados,
+    }
+    await registrarTransferencia(t)
+    await new Promise((pronto) => setTimeout(pronto, 5))
+    return t
+  }
+
+  test('voltar arquiva também o digitado na mesma data depois daquele save, com o dinheiro, o alerta e os textos', async () => {
+    await digitado('Antes do Save')
+    await importar('2026-08-15')
+    await digitado('Depois do Save')
+    await digitado('Mostrado no Save', { naVerbaDoSave: true })
+    const { lancamentos } = exemplos()
+    const temporadaId = (await repos.temporadas.listar())[0]!.id
+    await repos.lancamentos.salvar({
+      ...lancamentos, entrada: 'manual', criadoEm: new Date().toISOString(), data: '2026-08-15', transferenciaId: null, temporadaId,
+    })
+    await repos.partidas.salvar(digitada({ criadoEm: new Date().toISOString(), data: '2026-08-15', adversario: 'Outro', temporadaId }))
+    await importar('2026-10-15')
+
+    const previa = await prepararPrevia(await salvarNaData('2026-08-15'))
+    const depois = (await repos.partidas.listar()).filter((p) => p.data! > '2026-08-15').length
+    expect(previa.posteriores).toEqual({ partidas: depois + 1, transferencias: 1, lancamentos: 1 })
+    await aplicar(previa, { transferenciasAceitas: [], arquivarPosteriores: true })
+
+    const ficam = ['Antes do Save', 'Mostrado no Save']
+    expect((await repos.transferencias.listar()).map((t) => t.nome).sort()).toEqual(ficam)
+    expect((await repos.lancamentos.listar()).map((l) => l.descricao).sort()).toEqual(ficam)
+    expect(await repos.alertas.listar()).toHaveLength(2)
+    const doNegocio = (await repos.acontecimentos.listar()).filter((a) => a.tipo === 'transferencia' || a.tipo === 'alerta')
+    expect(doNegocio.map((a) => a.dados.nome).sort()).toEqual([...ficam, ...ficam].sort())
+    expect(await repos.partidas.obter('digitada')).toMatchObject({ arquivado: true })
+    expect((await repos.transferencias.listar({ arquivados: true }))).toHaveLength(3)
+    expect(await registrosComProblema()).toEqual([])
+  })
+
+  test('na volta a um save que não tinha sido importado, vale o de mesma data', async () => {
+    await importar('2026-08-15')
+    await digitado('Depois do Save')
+    await importar('2026-10-15')
+    await importar('2026-08-15', (r) => (r.verba = 77), { arquivarPosteriores: true })
+    expect(await repos.transferencias.listar()).toEqual([])
+  })
+
   test('voltar para antes do fim de uma temporada encerrada a reabre', async () => {
     await importar('2027-05-30')
     await importar('2027-07-10', (r) => (r.partidas = []))
@@ -637,6 +689,49 @@ describe('save antigo', () => {
       r.verba = 1
     })
     expect(await fotografia()).toEqual(depois)
+  })
+})
+
+describe('temporada encerrada', () => {
+  const temporada = async () => (await repos.temporadas.listar()).find((t) => t.inicio === '2026-07-01')!
+  const fim = async () => (await repos.acontecimentos.listar()).find((a) => a.tipo === 'fimDeTemporada')
+
+  test('jogo importado depois de encerrar entra no resumo e no texto, sem mexer no que foi digitado', async () => {
+    await importar('2027-03-01', (r) => (r.classificacao = []))
+    await repos.temporadas.salvar({ ...(await temporada()), posicaoDigitada: 5 })
+    await encerrarTemporada((await temporada()).id)
+    const antes = await temporada()
+
+    await importar('2027-05-30', (r) => (r.classificacao = []))
+    const depois = await temporada()
+    const oficiais = (await repos.partidas.listar()).filter((p) => p.tipo !== 'amistoso')
+    expect(oficiais.length).toBeGreaterThan(antes.resumo!.jogos)
+    expect(depois).toMatchObject({
+      encerrada: true, fim: '2027-05-30', posicaoDigitada: 5, resumo: { jogos: oficiais.length, posicao: 5 },
+    })
+    expect(await fim()).toMatchObject({ data: '2027-05-30', dados: depois.resumo! })
+    expect(await registrosComProblema()).toEqual([])
+
+    const tudo = await fotografia()
+    await importar('2027-05-30', (r) => (r.classificacao = []))
+    expect(await fotografia()).toEqual(tudo)
+  })
+
+  test('completar o histórico também atualiza o resumo', async () => {
+    await importar('2027-05-30', (r) => (r.partidas = r.partidas.slice(-2)))
+    await encerrarTemporada((await temporada()).id)
+    expect((await temporada()).resumo!.jogos).toBe(2)
+    await importar('2027-03-01')
+    expect((await temporada()).resumo!.jogos).toBeGreaterThan(2)
+  })
+
+  test('voltar para dentro dela tira o resumo e o texto do encerramento', async () => {
+    await importar('2027-02-01')
+    await encerrarTemporada((await temporada()).id)
+    await importar('2027-07-10', (r) => (r.partidas = []))
+    await importar('2027-02-01', undefined, { arquivarPosteriores: true })
+    expect(await temporada()).toMatchObject({ encerrada: false, fim: null, resumo: null })
+    expect(await fim()).toBeUndefined()
   })
 })
 

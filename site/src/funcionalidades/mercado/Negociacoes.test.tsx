@@ -208,3 +208,33 @@ test('o formulário pergunta se a verba do save já conta o negócio, e o usuár
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(await repos.transferencias.listar()).toMatchObject([{ naVerbaDoSave: true }])
 })
+
+test('venda de quem o save não conhece: a pergunta vem sem resposta e o formulário pede uma', async () => {
+  await repos.importacoes.salvar({
+    ...novoRegistro('jogo', 'importada'), dataCarreira: '2026-10-15', geradoEm: '2026-10-15T10:00:00Z', sha256: 'a',
+    temporadaId: 'temporada:2026-07-01', descartados: 0, incompletos: [], jogosNaoLidos: [], estatisticasLidas: true,
+    cedidos: [], avisos: [], verba: 5000,
+  })
+  await new Promise((pronto) => setTimeout(pronto, 5))
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Registrar transferência' }))
+  const painel = within(await screen.findByRole('dialog'))
+  await userEvent.click(await painel.findByRole('radio', { name: 'Saída' }))
+  await userEvent.selectOptions(painel.getByLabelText('Quem sai'), 'Outro, fora do elenco')
+  await userEvent.type(painel.getByLabelText('Nome do jogador'), 'Zeca Fora')
+  const pergunta = within(painel.getByRole('group', { name: /A verba do último save/ }))
+  expect(pergunta.getByRole('radio', { name: 'Sim' })).not.toBeChecked()
+  expect(pergunta.getByRole('radio', { name: 'Não' })).not.toBeChecked()
+
+  await userEvent.click(painel.getByRole('button', { name: 'Registrar transferência' }))
+  expect(painel.getByRole('alert')).toHaveTextContent('Escolha se a verba do último save já conta este negócio.')
+  await waitFor(() => expect(pergunta.getByRole('radio', { name: 'Sim' })).toHaveFocus())
+  expect(await repos.transferencias.listar()).toEqual([])
+
+  await userEvent.click(pergunta.getByRole('radio', { name: 'Não' }))
+  expect(painel.queryByRole('alert')).not.toBeInTheDocument()
+  await userEvent.click(painel.getByRole('button', { name: 'Registrar transferência' }))
+  await painel.findByText('Transferência registrada')
+  expect(await repos.transferencias.listar()).toMatchObject([{ nome: 'Zeca Fora', naVerbaDoSave: false }])
+  expect(await registrosComProblema()).toEqual([])
+})

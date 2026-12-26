@@ -14,13 +14,13 @@ import {
 import { salvarPartidas } from '../dados/partidas'
 import { obterPesos } from '../dados/preferencias'
 import { emTransacao, repos, type Repositorio } from '../dados/repositorios'
-import { atualizarSequencias } from '../dados/temporadas'
+import { atualizarResumos, atualizarSequencias, reabrirTemporada } from '../dados/temporadas'
 import { ligarTransferencia, quemE, registrarTransferencia } from '../dados/transferencias'
 import { inicioDaTemporada } from '../dominio/calendario'
 import { preencherVagas } from '../dominio/escalacao'
 import { FORMACOES } from '../dominio/formacoes'
 import {
-  chaveDe, comNome, comparar, ligacoesValendo, faltaOFim, porDataDaCarreira, type ArquivoLido, type Escolhas, type EstadoCarreira, type Previa,
+  chaveDe, comNome, comparar, ligacoesValendo, faltaOFim, porDataDaCarreira, veioDepoisDe, type ArquivoLido, type Escolhas, type EstadoCarreira, type Previa,
 } from './comparar'
 import { ErroImportacao } from './lerArquivo'
 
@@ -50,6 +50,7 @@ async function lerEstado(data: string): Promise<EstadoCarreira> {
     jogadores: await repos.jogadores.listar(),
     observados: await repos.observados.listar(),
     transferencias: await repos.transferencias.listar(),
+    lancamentos: await repos.lancamentos.listar(),
     partidas: await repos.partidas.listar(),
     baseAnterior: (await repos.base.obter('base')) ?? null,
     sliderVersaoId: (await repos.sliders.listar()).find((s) => s.ativa)?.id ?? null,
@@ -67,30 +68,38 @@ async function gravarMudados<T extends Registro>(repo: Repositorio<T>, registros
   if (mudados.length > 0) await repo.salvar(mudados)
 }
 
-/** Tudo o que veio depois da data, por repositório. Jogo sem data só entra se a temporada dele também entrar. */
-async function posterioresA(data: string) {
+/** Tudo o que veio depois do save, por repositório. Jogo sem data só entra se a temporada dele também entrar. */
+async function posterioresA({ dados, cabecalho }: ArquivoLido) {
+  const data = dados.dataCarreira
+  const importacoes = await repos.importacoes.listar()
   const temporadas = (await repos.temporadas.listar()).filter((t) => t.inicio > data)
   const idsTemporadas = new Set(temporadas.map((t) => t.id))
+  const digitadoDepois = veioDepoisDe(importacoes, data, cabecalho.sha256)
   const depois = (r: { data: string | null; temporadaId: string }) =>
     r.data === null ? idsTemporadas.has(r.temporadaId) : r.data > data
-  const partidas = (await repos.partidas.listar()).filter(depois)
-  const transferencias = (await repos.transferencias.listar()).filter(depois)
-  const refs = new Set([...partidas, ...transferencias].map((r) => r.id))
+  const partidas = (await repos.partidas.listar()).filter((p) => depois(p) || digitadoDepois(p))
+  const transferencias = (await repos.transferencias.listar()).filter(digitadoDepois)
+  const negocios = new Set(transferencias.map((t) => t.id))
+  const ligado = (r: { transferenciaId: string | null }) => r.transferenciaId !== null && negocios.has(r.transferenciaId)
+  const alertas = (await repos.alertas.listar()).filter((a) => depois(a) || ligado(a))
+  // Os acontecimentos e os textos seguem o registro que contam.
+  const refs = new Set([...partidas, ...transferencias, ...alertas].map((r) => r.id))
   const acontecimentos = (await repos.acontecimentos.listar()).filter((a) => depois(a) || refs.has(a.refId))
   const idsAcontecimentos = new Set(acontecimentos.map((a) => a.id))
-  const ligado = (r: { transferenciaId: string | null }) => r.transferenciaId !== null && refs.has(r.transferenciaId)
   return {
     temporadas,
     partidas,
     transferencias,
     acontecimentos,
     textos: (await repos.textos.listar()).filter((t) => idsAcontecimentos.has(t.acontecimentoId)),
-    lancamentos: (await repos.lancamentos.listar()).filter((l) => depois(l) || ligado(l)),
-    alertas: (await repos.alertas.listar()).filter((a) => depois(a) || ligado(a)),
+    lancamentos: (await repos.lancamentos.listar()).filter(
+      (l) => depois(l) || ligado(l) || (l.transferenciaId === null && digitadoDepois(l)),
+    ),
+    alertas,
     metas: (await repos.metas.listar()).filter((m) => idsTemporadas.has(m.temporadaId)),
     fotos: (await repos.fotos.listar()).filter(depois),
     classificacoes: (await repos.classificacoes.listar()).filter(depois),
-    importacoes: (await repos.importacoes.listar()).filter((i) => i.dataCarreira > data),
+    importacoes: importacoes.filter((i) => i.dataCarreira > data),
   }
 }
 
@@ -130,7 +139,7 @@ async function garantirTemporadas(datas: string[], voltouPara: string | null) {
       }
       await repos.temporadas.salvar(nova)
     } else if (voltouPara !== null && inicioDaTemporada(voltouPara) === inicio && existente.encerrada) {
-      await repos.temporadas.salvar({ ...existente, encerrada: false, fim: null })
+      await reabrirTemporada(existente.id)
     }
   }
 }
@@ -347,6 +356,7 @@ async function gravar(
   await gravarJogadores(estado, arquivo, historico)
   if (historico) {
     await marcarTemporadasSemFim()
+    await atualizarResumos()
     return 0
   }
 
@@ -395,6 +405,7 @@ async function gravar(
     })
   }
   await marcarTemporadasSemFim()
+  await atualizarResumos()
   return alertas
 }
 
@@ -407,7 +418,7 @@ export async function aplicar(previa: Previa, escolhas: Escolhas): Promise<Resul
   const volta = previa.saveAntigo && escolhas.arquivarPosteriores
   let copia: CopiaDeAntes | null = null
   if (volta) {
-    const posteriores = await emTransacao(() => posterioresA(data))
+    const posteriores = await emTransacao(() => posterioresA(previa.arquivo))
     if (Object.values(posteriores).some((lista) => lista.length > 0)) {
       copia = { em: new Date().toISOString(), texto: await (await exportar()).text() }
     }
@@ -422,7 +433,7 @@ export async function aplicar(previa: Previa, escolhas: Escolhas): Promise<Resul
     if (copia) {
       daVolta = comparar(await lerEstado(data), previa.arquivo)
       await guardarCopiaDeAntes(copia)
-      await arquivar(await posterioresA(data))
+      await arquivar(await posterioresA(previa.arquivo))
     }
     return gravar(previa, escolhas, previa.saveAntigo && !volta, daVolta)
   })

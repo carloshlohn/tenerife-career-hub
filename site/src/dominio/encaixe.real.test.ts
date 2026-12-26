@@ -1,17 +1,24 @@
 // @vitest-environment node
 // Só roda no computador de quem tem o arquivo de verdade:
 //   TENERIFE_ARQUIVO=/caminho/tenerife-2026-07-01.json.gz npm test
+// Quem conferir e as notas esperadas ficam ao lado dele, em encaixes-conferidos.json, fora do repositório:
+//   [{ "id": 0, "funcao": "volante", "nota": "0.0" }]
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
+import type { Funcao } from '../dados/modelos'
 import { lerArquivo } from '../importadores/lerArquivo'
 import { encaixe } from './encaixe'
 
 const caminho = process.env.TENERIFE_ARQUIVO
+const conferidos = caminho && join(dirname(caminho), 'encaixes-conferidos.json')
 
-test.skipIf(!caminho)('encaixe de volante confere num arquivo de verdade', async () => {
+test.skipIf(!conferidos || !existsSync(conferidos))('o encaixe confere num arquivo de verdade', async () => {
   const { jogadores } = await lerArquivo(new Blob([new Uint8Array(await readFile(caminho!))]))
-  const comoVolante = (id: number) => encaixe(jogadores.find((j) => j.id === id)!, 'volante').nota?.toFixed(1)
-
-  expect(comoVolante(250992)).toBe('67.2')
-  expect(comoVolante(252290)).toBe('72.9')
+  const esperados = JSON.parse(await readFile(conferidos!, 'utf8')) as { id: number; funcao: Funcao; nota: string }[]
+  expect(esperados.length).toBeGreaterThan(0)
+  for (const { id, funcao, nota } of esperados) {
+    expect(encaixe(jogadores.find((j) => j.id === id)!, funcao).nota?.toFixed(1)).toBe(nota)
+  }
 })

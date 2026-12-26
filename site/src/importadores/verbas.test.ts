@@ -48,10 +48,11 @@ test('reimportar o mesmo save completa o que a versão anterior não guardava, s
   await repos.partidas.salvar({ ...partida('digitada', '2026-09-01T00:00:00.000Z'), chaveSave: null, atuacoes: [] })
   const antes = await fotografia()
 
-  expect((await importar()).repetida).toBe(true)
+  expect(await importar()).toMatchObject({ repetida: true, completaVerbas: true })
 
   const depois = await fotografia()
   expect(depois.importacoes).toEqual([{ ...antiga, ...verbas }])
+  expect(await importar()).toMatchObject({ repetida: true, completaVerbas: false })
   expect({ ...depois, importacoes: [] }).toEqual({ ...antes, importacoes: [] })
   expect(await registrosComProblema()).toEqual([])
 })

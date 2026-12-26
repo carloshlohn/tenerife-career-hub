@@ -14,7 +14,8 @@ save, pasta = Path(sys.argv[1]), Path(sys.argv[2])
 dados = json.loads(gzip.open(save).read().split(b"\n", 1)[1])
 jogadores = [dict(zip(dados["colunas"], linha)) for linha in dados["linhas"]]
 elenco = set(dados["elencoIds"])
-nomes = {j["nome"] for j in jogadores if j["id"] in elenco and j["nome"] and " " in j["nome"]}
+# Nome de uma palavra só entra com 6 letras ou mais: os curtos coincidem com palavras comuns.
+nomes = {j["nome"] for j in jogadores if j["id"] in elenco and j["nome"] and (" " in j["nome"] or len(j["nome"]) >= 6)}
 padrao = re.compile("|".join(rf"(?<!\w){re.escape(nome)}(?!\w)" for nome in sorted(nomes)))
 achados = []
 for nome in subprocess.check_output(["git", "-C", pasta, "ls-files", "-z"], text=True).split("\0"):

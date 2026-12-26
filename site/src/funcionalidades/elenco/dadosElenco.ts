@@ -5,6 +5,7 @@ import {
 } from '../../dados/modelos'
 import { obterMoeda, obterPesos } from '../../dados/preferencias'
 import { emTransacao, repos } from '../../dados/repositorios'
+import { temporadaMostrada } from '../../dominio/temporada'
 
 const INICIO_DA_CARREIRA = '2026-07-01'
 const TENERIFE = 260
@@ -43,9 +44,7 @@ export async function carregarElenco(): Promise<DadosDoElenco> {
   return {
     jogadores, fotos, partidas, importacoes, temporadas, taticas, pesos, moeda, jogosNaTabela,
     hoje: ultima?.dataCarreira ?? INICIO_DA_CARREIRA,
-    temporadaId:
-      temporadas.filter((t) => !t.encerrada).at(-1)?.id ?? ultima?.temporadaId ?? temporadas.at(-1)?.id ??
-      partidas.at(-1)?.temporadaId ?? '',
+    temporadaId: temporadaMostrada(temporadas)?.id ?? ultima?.temporadaId ?? partidas.at(-1)?.temporadaId ?? '',
   }
 }
 

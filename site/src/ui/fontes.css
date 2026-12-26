@@ -1,0 +1,12 @@
+/* Asap e Asap Condensed, licença SIL OFL 1.1, empacotadas com o site: nada vem de CDN. */
+@import '@fontsource/asap/latin-ext-400.css';
+@import '@fontsource/asap/latin-400.css';
+@import '@fontsource/asap/latin-400-italic.css';
+@import '@fontsource/asap/latin-ext-600.css';
+@import '@fontsource/asap/latin-600.css';
+@import '@fontsource/asap-condensed/latin-ext-400.css';
+@import '@fontsource/asap-condensed/latin-400.css';
+@import '@fontsource/asap-condensed/latin-ext-600.css';
+@import '@fontsource/asap-condensed/latin-600.css';
+/* Anybody, também OFL 1.1: letra de placar, com peso e largura variáveis. Cobre espanhol, português, tcheco e turco. */
+@import '@fontsource-variable/anybody/standard.css';

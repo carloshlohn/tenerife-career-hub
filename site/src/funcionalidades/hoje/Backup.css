@@ -1,0 +1,6 @@
+.backup { display: grid; gap: var(--e3); overflow-wrap: anywhere; }
+.backup ul { margin: 0; padding: 0; list-style: none; color: var(--secundario); }
+.backup-acoes { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.backup-nota { color: var(--secundario); font-size: var(--t-pequeno); }
+.backup [role='status']:empty { display: none; }
+.backup-erro { color: var(--alerta); }

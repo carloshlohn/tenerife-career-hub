@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+CmMgr*
+Squads*
+*.json.gz
+dados-locais/
+.superpowers/
+test-results/
+playwright-report/
+*.egg-info/

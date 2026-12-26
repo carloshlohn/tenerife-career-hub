@@ -1,0 +1,202 @@
+.temporada-topo, .temporada-corpo, .jogo-topo, .jogo-corpo {
+  padding-inline: max(var(--margem), (100% - var(--largura)) / 2 + var(--margem));
+}
+.temporada-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e6) var(--e12);
+  padding-block: var(--e6) var(--e8);
+}
+.temporada-topo p { margin-top: var(--e2); color: var(--sobre-azul-2); font-size: 1.0625rem; }
+.temporada-topo .acoes { margin-top: var(--e4); }
+.temporada-topo select { font-weight: 600; color: var(--texto); }
+.temporada-topo dl { display: flex; flex-wrap: wrap; gap: var(--e4) 40px; margin: 0; }
+.temporada-topo dt { color: var(--sobre-azul-2); font-size: 0.9375rem; }
+.temporada-topo dd { margin: 0; font: 700 2.25rem / 1.1 var(--fonte-display); font-stretch: 90%; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.temporada-falta { font: 400 1.0625rem / 2.3 var(--fonte); }
+
+.temporada-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--e8) var(--e12);
+  align-items: start;
+  padding-block: var(--e8) var(--e12);
+}
+.temporada-nota { margin-top: var(--e2); color: var(--secundario); font-size: var(--t-pequeno); }
+.aviso {
+  display: grid;
+  justify-items: start;
+  gap: var(--e2);
+  padding: var(--e3) var(--e4);
+  border-radius: var(--raio);
+  background: var(--atencao-fundo);
+}
+
+/* Jogos: o adversário e o placar mandam; a data e a rodada acompanham. */
+.jogos { margin-bottom: var(--e4); }
+.jogos li { border-bottom: 1px solid var(--linha); }
+.jogos a {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: var(--e3);
+  min-height: 60px;
+  margin-inline: calc(-1 * var(--e2));
+  padding: var(--e2);
+  border-radius: var(--e1);
+  text-decoration: none;
+}
+@media (hover: hover) { .jogos a:hover { background: var(--realce); } }
+.jogo-quando { color: var(--secundario); font: 400 1rem / 1.2 var(--fonte-dados); }
+.jogo-nome { min-width: 0; }
+.jogo-nome b { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.jogo-nome small { color: var(--secundario); font-size: var(--t-pequeno); }
+.jogo-placar { word-spacing: -0.15em; color: var(--destaque); font: 300 1.625rem / 1 var(--fonte-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jogo-placar b { font-weight: 900; }
+.selo {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--azul);
+  border-radius: 50%;
+  background: var(--sobre-azul);
+  color: var(--texto-na-areia);
+  font: 600 0.8125rem / 1 var(--fonte-dados);
+}
+.selo-E { background: var(--azul-claro); }
+.selo-D { border-color: var(--derrota); background: var(--derrota); color: var(--sobre-azul); }
+.jogos-marcados { background: var(--atencao-fundo); border-radius: var(--raio); padding-inline: var(--e4); }
+.jogos-marcados li:last-child { border-bottom: 0; }
+.jogos-marcados a { grid-template-columns: 3.5rem minmax(0, 1fr) auto; }
+.jogo-falta { font-weight: 600; }
+
+/* Tabelas curtas, sem rolagem: a da liga e a de quem jogou. */
+.classificacao { width: 100%; border-collapse: collapse; font: 400 1.0625rem / 1.2 var(--fonte-dados); font-variant-numeric: tabular-nums; }
+.classificacao :is(th, td) { height: 40px; padding: 0 6px; border-bottom: 1px solid var(--linha); text-align: right; font-weight: 400; }
+.classificacao thead th { height: 32px; color: var(--secundario); font-size: 0.9375rem; }
+.classificacao abbr { text-decoration: none; }
+.classificacao tbody th, .classificacao thead th:first-child { text-align: left; font: 400 1rem / 1.2 var(--fonte); }
+.classificacao thead th:nth-child(2):not(:nth-last-child(4)) { text-align: left; }
+.classificacao tr.sobre-azul :is(th, td) { border-color: transparent; font-weight: 600; }
+.classificacao strong { font-weight: 600; }
+.classificacao + .temporada-nota + .botao { margin-top: var(--e3); }
+.classificacao th a { font-weight: 600; text-decoration: underline var(--linha) 2px; text-underline-offset: 4px; }
+.jogo-atuacoes thead th:nth-child(2) { text-align: right !important; }
+.jogo-atuacoes .nota-do-jogo { width: 4rem; color: var(--destaque); font: 800 1.125rem / 1 var(--fonte-display); }
+.jogo-atuacoes .nota-do-jogo .ausente { font: 400 var(--t-pequeno) / 1.1 var(--fonte-dados); }
+
+.posicao-digitada input { width: 5rem; }
+
+.metas { display: grid; justify-items: start; gap: var(--e3); }
+.metas > * { max-width: 100%; }
+.metas ul, .metas form, .metas details { width: 100%; }
+.metas li { padding-block: var(--e2); border-bottom: 1px solid var(--linha); }
+.metas li .acoes { margin-top: var(--e2); }
+.metas li > p { font-weight: 600; }
+.metas li > .meta-naoCumprida { color: var(--secundario); }
+.metas summary { line-height: var(--alvo); cursor: pointer; }
+.metas dl { display: grid; gap: var(--e2); margin: 0; }
+.metas dl > div { display: grid; grid-template-columns: 5rem 1fr; }
+.metas dt { color: var(--secundario); }
+.metas dd { margin: 0; }
+
+.encerrar { display: grid; gap: var(--e4); }
+.encerrar-posicao { color: var(--destaque); font: 900 2.25rem / 1.1 var(--fonte-display); }
+
+/* Um jogo. */
+.jogo-topo { padding-block: var(--e4) var(--e6); }
+.jogo-topo > a { display: inline-block; margin-bottom: var(--e4); color: var(--sobre-azul-2); line-height: var(--alvo); text-underline-offset: 4px; }
+.jogo-topo .acoes { margin-top: var(--e4); }
+.jogo-apagar { margin-top: var(--e4); padding: var(--e4); border: 2px solid rgb(255 255 255 / 0.5); border-radius: var(--raio); }
+.jogo-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--e8) var(--e12);
+  align-items: start;
+  padding-block: var(--e8) var(--e12);
+}
+.jogo-corpo h2 { margin-bottom: var(--e1); }
+.jogo-atuacoes { grid-row: span 2; }
+.jogo-atuacoes > :is(table, p), .jogo-anotado > p { margin-top: var(--e3); }
+.jogo-anotado dl { display: grid; gap: var(--e3); margin: var(--e3) 0 0; }
+.jogo-anotado dt { color: var(--secundario); font-size: var(--t-pequeno); }
+.jogo-anotado dd { margin: 0; }
+.jogo-observacao { white-space: pre-wrap; overflow-wrap: anywhere; }
+.jogo-campo { --campo-largura: 420px; display: grid; justify-items: center; margin-top: var(--e3); padding: var(--e4); border-radius: var(--raio); }
+.temporada-sumiu { margin-bottom: var(--e3); color: var(--destaque); }
+
+/* O registro, dentro do painel. */
+.registro { display: grid; gap: var(--e3); }
+.registro .aviso { gap: var(--e2); }
+.registro-salvo { color: var(--destaque); font: 900 1.75rem / 1.15 var(--fonte-display); overflow-wrap: anywhere; }
+.mando { min-width: 0; margin: 0; padding: 0; border: 0; }
+.mando legend { margin-bottom: var(--e1); padding: 0; }
+.mando { display: flex; flex-wrap: wrap; }
+.mando label { position: relative; flex: 1; }
+.mando input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.mando span {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  min-height: var(--alvo);
+  padding: 0 var(--e2);
+  border: 1px solid var(--contorno);
+  background: var(--papel);
+  text-align: center;
+}
+.mando label + label span { border-left: 0; }
+.mando label:first-of-type span { border-radius: var(--raio) 0 0 var(--raio); }
+.mando label:last-of-type span { border-radius: 0 var(--raio) var(--raio) 0; }
+.mando :checked + span { border-color: var(--azul); background: var(--azul); color: var(--sobre-azul); font-weight: 600; }
+.mando :focus-visible + span { outline: 3px solid var(--foco); outline-offset: 2px; z-index: 1; }
+
+.registro-placar { display: grid; gap: var(--e2); margin-inline: calc(-1 * var(--e6)); padding: var(--e4) var(--e6); }
+.registro-placar > div { display: grid; grid-template-columns: minmax(0, 1fr) 84px; align-items: center; gap: var(--e3); }
+.registro-time { overflow: hidden; font: 900 1.75rem / 1.2 var(--fonte-display); text-overflow: ellipsis; white-space: nowrap; }
+.registro-placar .placar-outro .registro-time { font-weight: 300; }
+.registro-placar :is(b, input) { text-align: center; font: 900 2.5rem / 1 var(--fonte-display); font-variant-numeric: tabular-nums; }
+.registro-placar .placar-outro :is(b, input) { font-weight: 300; }
+.registro-placar input.controle { min-height: 60px; padding: 0; border: 2px solid transparent; background: var(--sobre-azul); color: var(--azul); }
+.registro-placar input[aria-invalid] { border-color: var(--atencao); }
+
+.registro-gols { display: grid; gap: var(--e2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.registro-gols legend { padding: 0 0 var(--e1); color: var(--secundario); }
+.registro-linha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px; align-items: start; gap: var(--e1) var(--e2); }
+.registro-linha label { font-size: var(--t-pequeno); }
+.registro-linha .controle { padding: 0 var(--e2); }
+.registro-lesao { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.registro-linha .botao { grid-column: 1 / -1; justify-self: start; }
+.registro-parte { border-top: 1px solid var(--linha); }
+.registro-parte summary { min-height: 44px; line-height: 44px; }
+.registro-parte summary span { color: var(--secundario); }
+.registro-parte[open] { padding-bottom: var(--e3); }
+.registro-parte > .registro-linha { margin-bottom: var(--e3); }
+.registro textarea.controle { padding: var(--e2) var(--e3); resize: vertical; }
+.registro-escalacao { display: grid; gap: var(--e1); justify-items: start; }
+.registro-vaga { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: var(--e2); width: 100%; }
+/* As ações ficam à vista por mais longo que o jogo seja. */
+.registro-pe {
+  position: sticky;
+  bottom: calc(-1 * var(--e6));
+  z-index: 1;
+  margin: 0 calc(-1 * var(--e6)) calc(-1 * var(--e6));
+  padding: var(--e2) var(--e6) var(--e4);
+  border-top: 1px solid var(--linha);
+  background: var(--papel);
+}
+/* O campo com foco não fica escondido atrás delas. */
+.registro :is(input, select, textarea, summary) { scroll-margin-block: 90px 130px; }
+
+@media (max-width: 899.98px) {
+  .temporada-corpo, .jogo-corpo { grid-template-columns: minmax(0, 1fr); }
+  .jogo-atuacoes { grid-row: auto; }
+}
+@media (max-width: 639.98px) {
+  .temporada-topo dl { gap: var(--e3) 28px; }
+  .temporada-topo dd { font-size: 1.75rem; }
+  .classificacao-ved { display: none; }
+  .jogos a { grid-template-columns: 2.75rem minmax(0, 1fr) auto 26px; gap: var(--e2); }
+}

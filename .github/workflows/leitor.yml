@@ -1,0 +1,36 @@
+# Gera o executável do leitor para Windows. Roda em tag "leitor-v*" ou manualmente.
+name: leitor
+
+on:
+  push:
+    tags: ["leitor-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: leitor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[dev]" pyinstaller
+      - run: python -m pytest
+      # Os esquemas vão para "schemas" na raiz do pacote, onde vendor/resources.py procura.
+      - run: >-
+          pyinstaller --onefile --name tenerife-leitor --paths .
+          --add-data "tenerife_leitor/vendor/schemas:schemas"
+          --add-data "tenerife_leitor/vendor/LICENSE:."
+          tenerife_leitor/__main__.py
+      - run: ./dist/tenerife-leitor.exe --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tenerife-leitor-windows
+          path: leitor/dist/tenerife-leitor.exe
+          if-no-files-found: error

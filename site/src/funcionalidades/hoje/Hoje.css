@@ -1,0 +1,109 @@
+.hoje-topo, .hoje-corpo, .hoje-dados, .hoje-erro {
+  padding-inline: max(var(--margem), (100% - var(--largura)) / 2 + var(--margem));
+}
+.hoje-topo {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e6);
+  /* Reserva a altura do placar: a página não pula quando os dados chegam. */
+  min-height: 296px;
+  padding-block: 26px 20px;
+}
+.hoje-quando { margin-bottom: 10px; font-size: 1.0625rem; }
+.hoje-gols { max-width: 62ch; margin-top: var(--e3); color: var(--sobre-azul-2); font-size: 1.0625rem; }
+
+/* O placar: a letra da camisa, na maior medida que a janela aceita. */
+.placar {
+  --letra: clamp(4rem, 7.2vw, 5.75rem);
+  --cabem: 11;
+  display: grid;
+  grid-template-columns: minmax(calc(var(--letra) * 6.96), max-content) auto;
+  justify-content: start;
+  column-gap: 26px;
+  font: 900 var(--letra) / 0.96 var(--fonte-display);
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+}
+.placar p { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+.placar b { font-weight: inherit; }
+.placar .placar-outro { font-weight: 300; }
+/* --cabem: quantas letras cabem na medida cheia. */
+.placar-outro span { font-size: calc(1em * clamp(0.45, var(--cabem) / var(--letras, 1), 1)); }
+
+.hoje-numeros { flex: none; padding-bottom: 4px; }
+.hoje-numeros dl { display: flex; justify-content: flex-end; gap: 40px; margin: 0; }
+.hoje-numeros dt { color: var(--sobre-azul-2); font-size: 0.9375rem; }
+.hoje-numeros dd { margin: 0; font: 700 2.25rem / 1.1 var(--fonte-display); font-stretch: 90%; white-space: nowrap; }
+.hoje-numeros dd .hoje-falta { font: 400 1.0625rem / 2.3 var(--fonte); }
+.hoje-numeros p { margin-top: var(--e1); color: var(--sobre-azul-2); font-size: var(--t-pequeno); text-align: right; }
+
+.hoje-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.1fr);
+  gap: var(--e8) var(--e12);
+  padding-block: 20px var(--e12);
+}
+.hoje h2 { margin-bottom: var(--e3); }
+.hoje .nota { color: var(--secundario); }
+.hoje-erro { padding-block: var(--e4); color: var(--erro); }
+
+.proximo b { display: block; font: 700 2.125rem / 1.1 var(--fonte-display); overflow-wrap: anywhere; }
+.proximo { display: grid; justify-items: start; gap: 10px; }
+.proximo .botao { margin-top: 6px; }
+
+.resolver, .resolver ul { display: grid; gap: 14px; }
+.resolver li span { display: block; color: var(--secundario); }
+.resolver li a, .sobe a {
+  color: var(--texto);
+  font-weight: 600;
+  text-decoration: underline var(--linha) 2px;
+  text-underline-offset: 4px;
+}
+.hoje-mais { justify-self: start; color: var(--destaque); font-weight: 600; text-underline-offset: 4px; }
+@media (hover: hover) { .resolver li a:hover, .sobe a:hover { text-decoration-color: var(--destaque); } }
+
+.sobe li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(60px, 124px) 26px 44px;
+  gap: 10px;
+  align-items: center;
+}
+.sobe li + li { margin-top: var(--e2); }
+.sobe-antes { color: var(--secundario); }
+.sobe strong { color: var(--destaque); font: 800 1.75rem / 1.45 var(--fonte-display); }
+.sobe-linha { width: 100%; fill: none; stroke: var(--destaque); stroke-width: 2.5; stroke-linejoin: round; }
+.sobe-linha circle { fill: var(--destaque); stroke: none; }
+
+/* Save e backup: ao pé da página, para quem procura. */
+.hoje-dados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--e8) var(--e12);
+  padding-block: var(--e8) var(--e12);
+  background: var(--papel);
+}
+
+/* No painel, o mesmo placar em tamanho de painel, na cor da página. */
+.jogo-aberto .placar { --letra: 2.75rem; --cabem: 10; grid-template-columns: minmax(0, 1fr) auto; color: var(--destaque); }
+.jogo-aberto dl { display: grid; gap: var(--e3); margin: var(--e6) 0 0; }
+.jogo-aberto dt { color: var(--secundario); font-size: var(--t-pequeno); }
+.jogo-aberto dd { margin: 0; }
+
+@media (max-width: 1099.98px) {
+  .hoje-topo { flex-direction: column; align-items: flex-start; }
+  .hoje-numeros dl { justify-content: flex-start; }
+  .hoje-numeros p { text-align: left; }
+  .placar { --letra: clamp(2.5rem, 11.4vw, 5.75rem); --cabem: 10; }
+}
+@media (max-width: 899.98px) {
+  .hoje-corpo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hoje-corpo > :nth-child(3) { grid-column: 1 / -1; }
+}
+@media (max-width: 639.98px) {
+  .hoje-topo { min-height: 268px; padding-block: 16px 12px; }
+  .placar { --cabem: 9.2; grid-template-columns: minmax(calc(var(--letra) * 6.25), max-content) auto; column-gap: 14px; }
+  .hoje-numeros dl { gap: 28px; }
+  .hoje-numeros dd { font-size: 1.75rem; }
+  .hoje-corpo { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,147 @@
+/*
+ * Cores e medidas da especificação, seção Design. Azul do clube e branco, em blocos chapados.
+ * light-dark() escolhe pelo color-scheme: o do sistema, ou o que `data-tema` fixar (ver ui/tema.ts).
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Iguais nos dois temas: o topo, o campo e a linha do mar são sempre azuis. */
+  --azul: #0033a0;
+  --azul-claro: #cfe0f2;
+  --sobre-azul: #ffffff;
+  --sobre-azul-2: #cfe0f2;
+
+  --papel: light-dark(#ffffff, #0a2c3e); /* listas, painéis e campos de formulário */
+  --espuma: light-dark(#f3f8fd, #03202f); /* fundo da página */
+  --texto: light-dark(#03202f, #f2f6f8);
+  --secundario: light-dark(#48616f, #a9beca);
+  --linha: light-dark(#dce8f3, #1d4358);
+  --destaque: light-dark(#0033a0, #8fc1ff); /* números e títulos */
+
+  /* Areia: só para o que pede atenção. Texto sobre ela usa --texto-na-areia. */
+  --atencao: #d6a461;
+  --atencao-fundo: light-dark(#fbf1e2, #3a2c17);
+  --texto-na-areia: #03202f;
+  /*
+   * Vermelho. --derrota é só fundo ou barra, com letra branca (4,6:1; o #E03C31 não chega a 4,5). Como texto não
+   * passa: 4,3 sobre a espuma e 3,1 no noturno. Texto de derrota ou erro usa --derrota-texto (--erro é o mesmo).
+   */
+  --derrota: #d9372c;
+  --derrota-texto: light-dark(#b8281e, #ff9489);
+  --erro: var(--derrota-texto);
+
+  /* Derivadas. O contorno de um controle precisa de 3:1; a linha não tem. */
+  --contorno: light-dark(#6d8696, #6a8a9b);
+  --realce: light-dark(#e3eefa, #143f56);
+  --botao: light-dark(#0033a0, #1d56d6);
+  --botao-sobre: light-dark(#0a45c2, #2f66e0);
+  --foco: light-dark(#0033a0, #8fc1ff); /* sobre azul, a classe .sobre-azul troca por branco */
+
+  /* Apelidos dos nomes antigos. Saem na tarefa 15; não use em código novo. */
+  --fundo: var(--espuma);
+  --superficie: var(--papel);
+  --divisoria: var(--linha);
+  --alerta: var(--erro);
+  --marco: var(--destaque);
+
+  --fonte-display: 'Anybody Variable', 'Asap', system-ui, sans-serif;
+  --fonte: 'Asap', system-ui, sans-serif;
+  --fonte-dados: 'Asap Condensed', 'Asap', system-ui, sans-serif;
+
+  --t-pequeno: 0.875rem;
+  --t-base: 1rem;
+  --t-secao: 1.3125rem;
+  --t-titulo: clamp(2.5rem, 6vw, 4rem);
+
+  --e1: 4px;
+  --e2: 8px;
+  --e3: 12px;
+  --e4: 16px;
+  --e6: 24px;
+  --e8: 32px;
+  --e12: 48px;
+
+  --raio: 10px;
+  --alvo: 36px;
+  --largura: 1440px;
+  --margem: 24px;
+  --barra-superior: 64px;
+  --barra-inferior: 0px;
+
+  /* O campo inteiro cabe na janela, descontados o topo, o título e o seletor. */
+  --campo-largura: clamp(300px, (100dvh - 190px) * 68 / 88, 520px);
+}
+
+/* A escolha do usuário vence a do sistema. */
+[data-tema='claro'] { color-scheme: light; }
+[data-tema='noturno'] { color-scheme: dark; }
+
+html {
+  scroll-padding: calc(var(--barra-superior) + var(--e2)) 0 calc(var(--barra-inferior) + var(--e2));
+  /* A barra existe sempre: passar de página curta a comprida não desloca nada. O Painel guarda o lugar dela. */
+  overflow-y: scroll;
+}
+
+/* Dedo precisa de alvo maior que mouse. */
+@media (pointer: coarse) {
+  :root { --alvo: 44px; }
+}
+
+/* Única quebra para telefone: a janela de 700 px ainda é a "de mesa". */
+@media (max-width: 639.98px) {
+  :root { --alvo: 44px; --margem: 16px; --barra-inferior: 56px; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--espuma);
+  color: var(--texto);
+  font: 400 var(--t-base) / 1.45 var(--fonte);
+}
+
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1 { font: 900 var(--t-titulo) / 1.05 var(--fonte-display); font-stretch: 125%; letter-spacing: -0.02em; }
+h2 { font: 800 var(--t-secao) / 1.25 var(--fonte-display); font-stretch: 115%; color: var(--destaque); }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; }
+
+:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+[tabindex='-1']:focus { outline: none; }
+
+/* Bloco azul do clube: vale nos dois temas. */
+.sobre-azul { --foco: var(--sobre-azul); background: var(--azul); color: var(--sobre-azul); }
+.sobre-azul :is(h1, h2, h3) { color: inherit; }
+
+/* Número ou nome em letra de placar. */
+.placar-numero { font-family: var(--fonte-display); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.numeros { font-family: var(--fonte-dados); font-variant-numeric: tabular-nums; }
+.ausente { color: var(--secundario); }
+
+.so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.controle {
+  min-height: var(--alvo);
+  padding: 0 var(--e3);
+  background: var(--papel);
+  border: 1px solid var(--contorno);
+  border-radius: var(--raio);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

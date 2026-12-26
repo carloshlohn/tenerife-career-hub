@@ -1,0 +1,505 @@
+{
+  "formato": "tenerife-backup",
+  "versao": 1,
+  "geradoEm": "2026-08-20T12:00:00.000Z",
+  "dados": {
+    "jogadores": [
+      {
+        "id": "7:2000-01-01",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "jogadorId": 7,
+        "jogador": {
+          "id": 7,
+          "nome": "Inventado Sete",
+          "nascimento": "2000-01-01",
+          "genero": "M",
+          "aposentado": false,
+          "nacionalidadeId": 45,
+          "posicoes": [
+            "CDM"
+          ],
+          "overall": 60,
+          "potencial": 70,
+          "atributos": {
+            "acceleration": null,
+            "sprint_speed": 50,
+            "agility": null,
+            "balance": 50,
+            "jumping": null,
+            "strength": 50,
+            "stamina": null,
+            "aggression": 50,
+            "interceptions": null,
+            "attacking_position": 50,
+            "reactions": null,
+            "vision": 50,
+            "composure": null,
+            "ball_control": 50,
+            "crossing": null,
+            "curve": 50,
+            "defensive_awareness": null,
+            "dribbling": 50,
+            "finishing": null,
+            "free_kick_accuracy": 50,
+            "heading_accuracy": null,
+            "long_passing": 50,
+            "long_shots": null,
+            "penalties": 50,
+            "short_passing": null,
+            "shot_power": 50,
+            "sliding_tackle": null,
+            "standing_tackle": 50,
+            "volleys": null,
+            "gk_diving": 50,
+            "gk_handling": null,
+            "gk_kicking": 50,
+            "gk_positioning": null,
+            "gk_reflexes": 50
+          },
+          "playstyles": [
+            "Interceptação"
+          ],
+          "playstylesPlus": [],
+          "pe": "direito",
+          "altura": 180,
+          "salario": 1000,
+          "clausula": null,
+          "contratoAte": 2028,
+          "clubeId": 260,
+          "clube": "Clube Inventado",
+          "liga": "Liga Inventada",
+          "donoId": null,
+          "idadeInformada": null
+        },
+        "noElenco": true,
+        "numero": 7,
+        "nomeCorrigido": "Sete"
+      }
+    ],
+    "fotos": [
+      {
+        "id": "f1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "jogadorId": 7,
+        "jogadorChave": "7:2000-01-01",
+        "temporadaId": "t1",
+        "data": "2026-08-20",
+        "jogador": {
+          "id": 7,
+          "nome": "Inventado Sete",
+          "nascimento": "2000-01-01",
+          "genero": "M",
+          "aposentado": false,
+          "nacionalidadeId": 45,
+          "posicoes": [
+            "CDM"
+          ],
+          "overall": 60,
+          "potencial": 70,
+          "atributos": {
+            "acceleration": null,
+            "sprint_speed": 50,
+            "agility": null,
+            "balance": 50,
+            "jumping": null,
+            "strength": 50,
+            "stamina": null,
+            "aggression": 50,
+            "interceptions": null,
+            "attacking_position": 50,
+            "reactions": null,
+            "vision": 50,
+            "composure": null,
+            "ball_control": 50,
+            "crossing": null,
+            "curve": 50,
+            "defensive_awareness": null,
+            "dribbling": 50,
+            "finishing": null,
+            "free_kick_accuracy": 50,
+            "heading_accuracy": null,
+            "long_passing": 50,
+            "long_shots": null,
+            "penalties": 50,
+            "short_passing": null,
+            "shot_power": 50,
+            "sliding_tackle": null,
+            "standing_tackle": 50,
+            "volleys": null,
+            "gk_diving": 50,
+            "gk_handling": null,
+            "gk_kicking": 50,
+            "gk_positioning": null,
+            "gk_reflexes": 50
+          },
+          "playstyles": [
+            "Interceptação"
+          ],
+          "playstylesPlus": [],
+          "pe": "direito",
+          "altura": 180,
+          "salario": 1000,
+          "clausula": null,
+          "contratoAte": 2028,
+          "clubeId": 260,
+          "clube": "Clube Inventado",
+          "liga": "Liga Inventada",
+          "donoId": null
+        }
+      }
+    ],
+    "classificacoes": [
+      {
+        "id": "c1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "temporadaId": "t1",
+        "data": "2026-08-20",
+        "linhas": [
+          {
+            "clubeId": 260,
+            "clube": null,
+            "posicao": 1,
+            "jogos": 1,
+            "vitorias": 1,
+            "empates": 0,
+            "derrotas": 0,
+            "golsPro": 1,
+            "golsContra": 0,
+            "pontos": 3
+          }
+        ]
+      }
+    ],
+    "importacoes": [
+      {
+        "id": "i1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "dataCarreira": "2026-08-20",
+        "geradoEm": "2026-08-20T10:00:00-03:00",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "temporadaId": "t1",
+        "descartados": 0,
+        "estatisticasLidas": true,
+        "cedidos": ["8:x"],
+        "jogosNaoLidos": [{ "data": "2026-08-20", "tipo": "liga" }],
+        "incompletos": [
+          7
+        ],
+        "avisos": [
+          "Estatísticas incompletas."
+        ]
+      }
+    ],
+    "temporadas": [
+      {
+        "id": "t1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "inicio": "2026-07-01",
+        "fim": null,
+        "encerrada": false,
+        "resumo": {
+          "jogos": 1,
+          "vitorias": 1,
+          "empates": 0,
+          "derrotas": 0,
+          "golsPro": 1,
+          "golsContra": 0,
+          "posicao": null
+        },
+        "posicaoDigitada": null,
+        "verbaTransferencias": 2000000,
+        "fimNaoImportado": true
+      }
+    ],
+    "partidas": [
+      {
+        "id": "p1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "chaveSave": "2026-08-20:C54:1",
+        "atuacoes": [
+          {
+            "jogadorId": 7,
+            "jogadorChave": "7:2000-01-01",
+            "minutos": 90,
+            "gols": 1,
+            "assistencias": 0,
+            "semSofrerGol": false,
+            "nota": 7.4,
+            "notaExata": true,
+            "posicao": 10
+          }
+        ],
+        "atuacoesCompletas": false,
+        "temporadaId": "t1",
+        "adversario": "Rival",
+        "mando": "casa",
+        "competicao": "Liga",
+        "tipo": "liga",
+        "data": "2026-08-20",
+        "rodada": 1,
+        "golsPro": 1,
+        "golsContra": 0,
+        "escalacao": {
+          "formacao": "4-4-2",
+          "titulares": {
+            "gol": 7,
+            "ataque": null
+          },
+          "jogadorChaves": {
+            "gol": "7:2000-01-01"
+          }
+        },
+        "gols": [
+          {
+            "jogadorId": 7,
+            "jogadorChave": "7:2000-01-01",
+            "assistenciaId": 8,
+            "assistenciaChave": "8:x",
+            "minuto": 10
+          }
+        ],
+        "lesoes": [
+          {
+            "jogadorId": 7,
+            "jogadorChave": "7:2000-01-01",
+            "descricao": null
+          }
+        ],
+        "cartoes": [
+          {
+            "jogadorId": 7,
+            "jogadorChave": "7:2000-01-01",
+            "cor": "amarelo",
+            "minuto": 30
+          }
+        ],
+        "sliderVersaoId": "s1",
+        "observacao": "virada no fim",
+        "rascunho": false
+      }
+    ],
+    "taticas": [
+      {
+        "id": "ta1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "nome": "Base",
+        "formacao": "4-4-2",
+        "titulares": {
+          "gol": 7
+        },
+        "ativa": true
+      }
+    ],
+    "observados": [
+      {
+        "id": "o1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "jogadorId": 7,
+        "jogadorChave": "7:2000-01-01",
+        "prioridade": "alta",
+        "preco": null,
+        "precoMaximo": 10,
+        "anotacao": "ver"
+      }
+    ],
+    "transferencias": [
+      {
+        "id": "tr1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "jogadorId": 7,
+        "jogadorChave": "7:2000-01-01",
+        "temporadaId": "t1",
+        "data": "2026-08-20",
+        "nome": null,
+        "sentido": "entrada",
+        "tipo": "compra",
+        "valor": 10,
+        "salario": null,
+        "clube": null,
+        "janela": "verao",
+        "justificativa": null
+      }
+    ],
+    "lancamentos": [
+      {
+        "id": "l1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "temporadaId": "t1",
+        "data": "2026-08-20",
+        "tipo": "outro",
+        "valor": -5,
+        "descricao": null,
+        "transferenciaId": "tr1"
+      }
+    ],
+    "alertas": [
+      {
+        "id": "a1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "temporadaId": "t1",
+        "data": "2026-08-20",
+        "regra": "saldo",
+        "mensagem": "Saldo negativo",
+        "dados": {
+          "saldo": -5,
+          "nomes": [
+            "x"
+          ]
+        },
+        "transferenciaId": null,
+        "justificativa": null
+      }
+    ],
+    "metas": [
+      {
+        "id": "m1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "temporadaId": "t1",
+        "descricao": "Subir",
+        "situacao": "aberta"
+      }
+    ],
+    "sliders": [
+      {
+        "id": "s1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "nome": "Meu",
+        "conjuntoId": "padrao",
+        "dificuldade": "Lenda",
+        "minutosPorTempo": 6,
+        "valores": {
+          "velocidade": {
+            "usuario": 50,
+            "cpu": null
+          }
+        },
+        "ativa": true
+      }
+    ],
+    "acontecimentos": [
+      {
+        "id": "ac1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "temporadaId": "t1",
+        "data": "2026-08-20",
+        "tipo": "resultado",
+        "refId": "p1",
+        "dados": {
+          "gols": 1
+        }
+      }
+    ],
+    "textos": [
+      {
+        "id": "tx1",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "acontecimentoId": "ac1",
+        "modeloId": "m1",
+        "texto": "Vitória.",
+        "desatualizado": false
+      }
+    ],
+    "preferencias": [
+      {
+        "id": "filosofia",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "valor": {
+          "maximoEmprestados": 3,
+          "maximoReforcos30": 2,
+          "exigirSaldoNaoNegativo": true,
+          "protegidos": [
+            277683,
+            72427
+          ]
+        }
+      },
+      {
+        "id": "moeda",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "valor": "€"
+      },
+      {
+        "id": "sliders-conferidos",
+        "natureza": "jogo",
+        "entrada": "manual",
+        "fonte": "inventada",
+        "criadoEm": "2026-08-20T10:00:00.000Z",
+        "arquivado": false,
+        "valor": {
+          "s1": [
+            "ajuste:duracao",
+            "velocidade:usuario"
+          ]
+        }
+      }
+    ]
+  }
+}

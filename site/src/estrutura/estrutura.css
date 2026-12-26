@@ -1,0 +1,112 @@
+/* A página é uma coluna, com o rodapé no pé da janela mesmo quando há pouco conteúdo. */
+.app { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: var(--barra-inferior); }
+
+/* Bloco que vai de ponta a ponta com o conteúdo na largura da página. */
+.topo, .pagina-topo, .pagina-corpo, .rodape {
+  padding-inline: max(var(--margem), (100% - var(--largura)) / 2 + var(--margem));
+}
+
+.topo {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: stretch;
+  gap: 40px;
+  height: var(--barra-superior);
+}
+.marca { align-self: center; font: 900 1.375rem / 1 var(--fonte-display); font-stretch: 140%; white-space: nowrap; }
+.topo-acoes { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
+.areas { display: flex; gap: 28px; }
+.areas a { display: flex; align-items: center; color: rgb(255 255 255 / 0.8); text-decoration: none; white-space: nowrap; }
+.areas a[aria-current] { box-shadow: inset 0 -4px var(--sobre-azul); color: var(--sobre-azul); font-weight: 600; }
+.areas a:focus-visible { outline-offset: -4px; }
+@media (hover: hover) { .areas a:hover { color: var(--sobre-azul); } }
+
+.botao.pular { position: absolute; left: var(--margem); top: -60px; z-index: 11; background: var(--papel); }
+.botao.pular:focus { top: 14px; }
+
+main { flex: 1; width: 100%; }
+
+.pagina-topo { padding-block: var(--e6) var(--e8); }
+.pagina-topo p { max-width: 70ch; margin-top: var(--e2); color: var(--sobre-azul-2); font-size: 1.0625rem; }
+.pagina-corpo { padding-block: var(--e8) var(--e12); }
+
+/* Assunto: título em cima, conteúdo embaixo, e espaço no lugar de linhas. */
+.assunto + .assunto { margin-top: var(--e12); }
+.assunto > h2 { margin-bottom: var(--e3); }
+
+.vazio { display: grid; justify-items: start; gap: var(--e4); max-width: 60ch; }
+.vazio > p { max-width: 48ch; }
+.vazio > .vazio-titulo { max-width: 30ch; margin-bottom: -6px; font: 700 2.125rem / 1.1 var(--fonte-display); }
+
+.rodape {
+  display: flex;
+  align-items: center;
+  gap: var(--e3);
+  padding-block: var(--e4);
+  color: var(--secundario);
+  font-size: var(--t-pequeno);
+}
+.rodape .controle { border-color: transparent; background: transparent; color: inherit; font-weight: 600; }
+.rodape option { background: var(--papel); color: var(--texto); }
+@media (hover: hover) { .rodape .controle:hover { border-color: var(--contorno); } }
+
+.escolhas { margin: 0 calc(-1 * var(--e3)); }
+.escolhas :is(a, button) {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: var(--e3);
+  border: 0;
+  border-radius: var(--raio);
+  background: none;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.escolhas strong { color: var(--destaque); font: 700 1.25rem / 1.2 var(--fonte-display); }
+.escolhas span { color: var(--secundario); }
+.escolhas :is(a, button):focus-visible { outline-offset: -3px; }
+@media (hover: hover) { .escolhas :is(a, button):hover { background: var(--realce); } }
+
+.acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+
+.busca { display: grid; gap: var(--e2); }
+.busca label { font-weight: 600; }
+.busca .controle { min-height: 48px; margin-bottom: var(--e2); font-size: 1.125rem; }
+.busca h3 { margin-top: var(--e3); color: var(--secundario); font: 400 var(--t-pequeno) var(--fonte); }
+
+@media (max-width: 899.98px) {
+  .topo { gap: clamp(12px, 2.4vw, 24px); }
+  .areas { gap: clamp(10px, 2.2vw, 20px); }
+  .marca { font-size: 1.125rem; font-stretch: 125%; }
+  .topo-acoes { gap: 6px; }
+  .topo .botao { padding: 0 var(--e3); }
+}
+
+/* De 640 a 720 px, tudo do topo em uma linha, já com a barra de rolagem. */
+@media (max-width: 719.98px) {
+  .topo { gap: 10px; }
+  .areas { gap: clamp(8px, (100vw - 600px) / 6, 16px); }
+  .areas a { font-size: 0.9375rem; }
+  .marca { font-size: 1rem; font-stretch: 112%; }
+  .topo .botao { padding: 0 10px; font-size: 0.875rem; }
+}
+
+@media (max-width: 639.98px) {
+  .marca { font-size: 1.25rem; font-stretch: 140%; }
+  .areas {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    gap: 0;
+    height: var(--barra-inferior);
+    background: var(--azul);
+    border-top: 1px solid rgb(255 255 255 / 0.25);
+  }
+  .topo .botao { padding: 0 var(--e3); font-size: 0.9375rem; }
+  .areas a { flex: 1; justify-content: center; font-size: 0.8125rem; }
+  .areas a[aria-current] { box-shadow: inset 0 4px var(--sobre-azul); }
+}

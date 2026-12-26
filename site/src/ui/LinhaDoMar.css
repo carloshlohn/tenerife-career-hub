@@ -1,0 +1,57 @@
+.mar { position: relative; margin-top: -1px; }
+.mar-rolagem {
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--contorno) transparent;
+}
+.mar-desenho { position: relative; }
+.mar svg { display: block; }
+.mar-azul { fill: var(--azul); }
+.mar-traco { stroke: var(--sobre-azul); stroke-width: 2px; }
+.mar-traco-baixo { stroke: var(--destaque); }
+
+.mar li { position: absolute; height: 36px; transform: translate(-50%, -50%); }
+.mar-jogo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.mar-jogo span {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 2.5px solid var(--azul);
+  border-radius: 50%;
+  background: var(--sobre-azul);
+  color: var(--texto-na-areia);
+  font: 600 0.75rem / 1 var(--fonte-dados);
+}
+.mar-E span { background: var(--azul-claro); }
+.mar-D span { border-color: var(--derrota); background: var(--derrota); color: var(--sobre-azul); }
+/* Metade do jogo está no azul e metade na página: o anel duplo aparece nos dois. */
+.mar-jogo:focus-visible { outline: none; }
+.mar-jogo:focus-visible span { box-shadow: 0 0 0 2px var(--sobre-azul), 0 0 0 5px var(--texto-na-areia); }
+@media (hover: hover) { .mar-jogo:hover span { box-shadow: 0 0 0 2px var(--sobre-azul), 0 0 0 4px var(--azul); } }
+
+.mar-dica {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px var(--e3);
+  border-radius: 8px;
+  background: var(--texto);
+  color: var(--papel);
+  font: 400 var(--t-pequeno) / 1.3 var(--fonte);
+  text-align: center;
+  pointer-events: none;
+}
+.mar-dica-acima { transform: translate(-50%, calc(-100% - 20px)); }
+.mar-dica-abaixo { transform: translate(-50%, 20px); }

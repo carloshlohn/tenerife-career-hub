@@ -1,0 +1,65 @@
+.historia-nota { max-width: 60ch; color: var(--secundario); }
+.historia-erro { margin-bottom: var(--e4); color: var(--erro); }
+
+.cronica { display: grid; gap: var(--e8); max-width: 68ch; }
+.cronica + .botao { margin-top: var(--e6); }
+.cronica-data { color: var(--secundario); font-size: var(--t-pequeno); }
+.cronica-texto { font-size: 1.1875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.cronica-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2);
+  margin-top: var(--e2);
+  padding: var(--e2) var(--e3);
+  border-radius: var(--raio);
+  background: var(--atencao-fundo);
+}
+.cronica-origem { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--e2); }
+.cronica-origem > span:not(.rotulo) { color: var(--secundario); font-size: var(--t-pequeno); }
+.cronica-origem .botao { margin-left: auto; }
+
+.temporadas { display: grid; gap: var(--e6); }
+.temporadas h3 { color: var(--destaque); font-size: 1.5rem; }
+.temporadas dl { display: flex; flex-wrap: wrap; gap: var(--e2) var(--e8); margin: var(--e2) 0 0; }
+.temporadas dt, .recordes dt { color: var(--secundario); }
+.temporadas dd, .recordes dd { margin: 0; }
+.temporadas dd { font: 600 1.25rem var(--fonte-dados); }
+
+.origens { display: flex; flex-wrap: wrap; gap: 0 var(--e3); }
+.temporadas-parcial { color: var(--texto); font-weight: 600; }
+
+.recordes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--e6) var(--e8);
+  margin: 0 0 var(--e4);
+}
+.recordes dd { overflow-wrap: anywhere; }
+.recordes dd.placar-numero { color: var(--destaque); font-size: 2.25rem; line-height: 1.2; }
+.recordes .botao { margin-left: calc(-1 * var(--e3)); }
+
+.marcos { display: grid; gap: var(--e6); }
+.marcos li { display: grid; grid-template-columns: 9.5rem minmax(0, 68ch); gap: var(--e6); }
+.marcos-data { display: grid; align-content: start; color: var(--secundario); font-size: var(--t-pequeno); }
+.marcos-data strong { color: var(--destaque); font-size: 1.75rem; line-height: 1.15; }
+.marcos h3 { font-size: 1.125rem; }
+.marcos-origem { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e3); }
+.marcos a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo);
+  color: var(--destaque);
+  font-size: var(--t-pequeno);
+  text-underline-offset: 4px;
+}
+
+.registro { display: grid; gap: var(--e3); margin: 0; }
+.registro dt { color: var(--secundario); font-size: var(--t-pequeno); }
+.registro dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 639.98px) {
+  .marcos li { grid-template-columns: minmax(0, 1fr); gap: var(--e1); }
+  .marcos-data { display: flex; align-items: baseline; gap: var(--e2); }
+}

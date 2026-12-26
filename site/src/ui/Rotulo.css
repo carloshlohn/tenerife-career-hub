@@ -1,0 +1,5 @@
+/* Texto simples: o rótulo informa, não é um botão. */
+.rotulo { font-size: var(--t-pequeno); color: var(--secundario); white-space: nowrap; }
+.rotulo-real { color: var(--destaque); font-weight: 600; }
+.rotulo-seu { color: var(--texto); }
+.rotulo-ficcao { font-style: italic; }

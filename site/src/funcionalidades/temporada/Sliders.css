@@ -1,0 +1,117 @@
+/* Só as variáveis do redesenho (ui/tokens.css). */
+.sliders { display: grid; gap: var(--e4); max-width: 40rem; }
+.sliders-fonte { color: var(--secundario); font-size: var(--t-pequeno); overflow-wrap: anywhere; }
+.sliders-emuso strong { color: var(--destaque); }
+.sliders-sugestao {
+  display: grid;
+  justify-items: start;
+  gap: var(--e2);
+  padding: var(--e3) var(--e4);
+  border-radius: var(--raio);
+  background: var(--atencao-fundo);
+  color: var(--texto);
+}
+.sliders-escolha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+.sliders-escolha label { width: 100%; }
+.sliders-escolha select { max-width: 100%; }
+
+/* Fica à vista enquanto a lista rola. */
+.sliders-andamento {
+  position: sticky;
+  top: var(--barra-superior);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(var(--alvo) + var(--e2));
+  background: var(--espuma);
+  border-bottom: 1px solid var(--linha);
+  font-weight: 600;
+}
+
+.sliders h2, .sliders-editor h3 {
+  margin: 0;
+  color: var(--destaque);
+  font: 800 1.0625rem / 1.3 var(--fonte-display);
+}
+.sliders-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem 4.5rem;
+  align-items: center;
+  gap: var(--e2);
+  padding: var(--e1) 0;
+  border-bottom: 1px solid var(--linha);
+}
+.sliders-cabecalho { align-items: end; text-align: center; color: var(--secundario); font-size: var(--t-pequeno); }
+.sliders-cabecalho :is(h2, h3) { text-align: left; }
+.sliders-nome { display: grid; }
+.sliders-nome small { color: var(--secundario); font-size: var(--t-pequeno); }
+.sliders-sem { text-align: center; font-size: var(--t-pequeno); }
+.sliders-ajuste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e3);
+  padding: var(--e1) 0;
+  border-bottom: 1px solid var(--linha);
+}
+.sliders-ajuste .sliders-valor { min-width: 9.5rem; flex: none; }
+
+/* Na lista, os nomes das colunas acompanham a rolagem, logo abaixo do andamento. */
+.sliders section .sliders-cabecalho {
+  position: sticky;
+  top: calc(var(--barra-superior) + var(--alvo) + var(--e2));
+  z-index: 1;
+  background: var(--espuma);
+}
+
+/* O valor é o alvo: tocar marca como conferido. */
+.sliders-valor {
+  position: relative;
+  min-height: 48px;
+  padding: 0 var(--e2);
+  border: 1px solid var(--destaque);
+  border-radius: var(--raio);
+  background: var(--papel);
+  color: var(--destaque);
+  font: 800 1.5rem / 1 var(--fonte-display);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  scroll-margin-top: calc(var(--alvo) * 2 + var(--e4));
+}
+.sliders-ajuste .sliders-valor { font-size: 1rem; }
+.sliders-valor[aria-pressed='true'] {
+  border-color: var(--azul);
+  background: var(--azul);
+  color: var(--sobre-azul);
+}
+/* O sinal de conferido, para não depender só da cor. */
+.sliders-valor[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--sobre-azul);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.sliders-editor { display: grid; gap: var(--e3); }
+.sliders-editor label { display: grid; gap: var(--e1); }
+.sliders-editor input { width: 100%; min-width: 0; }
+.sliders-editor .sliders-linha input { padding: 0 var(--e1); text-align: center; }
+/* Gruda na borda do painel, por cima do respiro do corpo. */
+.sliders-editor .sliders-cabecalho {
+  position: sticky;
+  top: calc(-1 * var(--e6));
+  z-index: 1;
+  padding-top: var(--e2);
+  background: var(--papel);
+}
+.sliders-pe { display: grid; flex: 1; justify-items: start; gap: var(--e2); }
+.sliders-descartar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+.sliders-descartar p { width: 100%; }
+/* O texto fica na cor comum, legível nos dois temas; o vermelho marca o erro. */
+.sliders-erro { padding-left: var(--e2); border-left: 3px solid var(--derrota); color: var(--texto); font-weight: 600; }

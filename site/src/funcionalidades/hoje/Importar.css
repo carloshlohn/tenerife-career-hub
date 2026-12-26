@@ -1,0 +1,17 @@
+.importar { display: grid; gap: var(--e3); justify-items: start; max-width: 65ch; overflow-wrap: anywhere; }
+.importar [role='status']:empty { display: none; }
+.importar-acoes { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.importar-soltar { outline: 2px dashed var(--destaque); outline-offset: var(--e2); }
+.importar-erro { color: var(--erro); }
+.importar-nota { color: var(--secundario); font-size: var(--t-pequeno); }
+
+.previa { display: grid; gap: var(--e4); overflow-wrap: anywhere; }
+.previa section { display: grid; gap: var(--e2); }
+.previa h3 { margin: 0; font-size: var(--t-base); font-weight: 600; }
+.previa li { padding: var(--e1) 0; }
+.previa li small { display: block; color: var(--secundario); font-size: var(--t-pequeno); }
+.previa summary { min-height: var(--alvo); align-content: center; cursor: pointer; }
+.previa-atencao { padding: var(--e3); background: var(--atencao-fundo); border-radius: var(--raio); }
+.previa label { display: flex; gap: var(--e2); align-items: center; min-height: var(--alvo); cursor: pointer; }
+.previa fieldset { display: grid; gap: var(--e1); min-width: 0; margin: 0; border: 0; }
+.previa legend { float: left; padding: 0; font-weight: 600; }

@@ -5,7 +5,8 @@ import { exportar, registrosComProblema, restaurar } from '../dados/backup'
 import { db } from '../dados/banco'
 import { novoRegistro, type Transferencia } from '../dados/modelos'
 import { repos } from '../dados/repositorios'
-import { mudarTransferencia, registrarTransferencia } from '../dados/transferencias'
+import { lerFontesDaVerba, mudarTransferencia, registrarTransferencia } from '../dados/transferencias'
+import { verbaDaTemporada } from '../dominio/financas'
 import { aplicar, prepararPrevia } from './aplicar'
 import { doElenco, salvarNaData, tirar, trazer, type Ajuste } from './carreira.test-util'
 import type { Previa } from './comparar'
@@ -215,4 +216,168 @@ test('jogo marcado à mão que o save traz jogado em outra data vira o resultado
     r.partidas = r.partidas.slice(0, 1).map((p) => ({ ...p, tipo: 'liga', mando: 'casa', adversario: 'UD Ventisca', data: '2026-08-09', chave: 'x' }))
   })
   expect(await repos.partidas.listar()).toMatchObject([{ id: marcado.id, data: '2026-08-09', rascunho: false, observacao: 'nota' }])
+})
+
+test('I4: a primeira tática guarda o titular lesionado, que volta ao time quando se recupera', async () => {
+  await importar('2026-08-17')
+  const melhor = Object.values((await repos.taticas.listar())[0]!.titulares)
+  await db.delete()
+  await db.open()
+  const lesionado = melhor[2]!
+  await importar('2026-08-17', (r) => Object.assign(r, { lesoes: [{ id: lesionado, inicio: null, retorno: '2026-08-30' }] }))
+  expect(Object.values((await repos.taticas.listar())[0]!.titulares)).toEqual(melhor)
+})
+
+describe('I3: voltar a carreira', () => {
+  const comVenda: Ajuste = (r) => {
+    tirar(r, doElenco(r, 5), {})
+    Object.assign(r, { negocios: [{ id: 900006, tipo: 'venda', clubeId: 700200, clube: 'Cumbre CF', valor: 80_000, data: '2026-07-12', salarioNovo: null }] })
+  }
+  test('a venda já concluída num save anterior ao primeiro importado é proposta na volta', async () => {
+    await importar('2026-08-17', (r) => tirar(r, doElenco(r, 5), {}))
+    const previa = await prepararPrevia(await salvarNaData('2026-08-10', comVenda))
+    expect(previa.propostas).toEqual([])
+    expect(previa.propostasDaVolta).toMatchObject([{ jogadorId: 900006, valor: 80_000, data: '2026-07-12' }])
+    await aplicar(previa, { transferenciasAceitas: previa.propostasDaVolta.map((p) => p.id), arquivarPosteriores: true })
+    expect(await repos.transferencias.listar()).toMatchObject([{ jogadorId: 900006, valor: 80_000, data: '2026-07-12' }])
+    await importar('2026-08-17', comVenda)
+    expect(await repos.transferencias.listar()).toHaveLength(1)
+    expect(await registrosComProblema()).toEqual([])
+  })
+
+  test('com um save mais antigo que sobrevive, a venda não é proposta duas vezes', async () => {
+    await importar('2026-07-01')
+    await importar('2026-08-17', comVenda)
+    await repos.transferencias.salvar({ ...(await repos.transferencias.listar())[0]!, data: '2026-08-17' })
+    const previa = await prepararPrevia(await salvarNaData('2026-08-10', comVenda))
+    expect(previa.propostasDaVolta).toHaveLength(1)
+  })
+})
+
+describe('I2: negócio digitado só pelo nome', () => {
+  const NOME = 'Nilo Portobrás'
+  const semEle: Ajuste = (r) => {
+    const j = r.jogadores.find((x) => x.id === 900006)!
+    j.nome = NOME
+    tirar(r, j, {})
+  }
+  const comVenda: Ajuste = (r) => {
+    semEle(r)
+    Object.assign(r, { negocios: [{ id: 900006, tipo: 'venda', clubeId: 700200, clube: 'Cumbre CF', valor: 80_000, data: '2026-07-12', salarioNovo: null }] })
+  }
+  const comNome: Ajuste = (r) => void (r.jogadores.find((x) => x.id === 900006)!.nome = NOME)
+  async function digitar(mudanca: Partial<Transferencia> = {}) {
+    const [temporada] = await repos.temporadas.listar()
+    const t: Transferencia = {
+      ...novoRegistro('jogo', 'manual'), jogadorId: 0, nome: NOME, sentido: 'saida', tipo: 'venda', valor: null, salario: null, clube: null,
+      data: '2026-07-15', temporadaId: temporada!.id, janela: 'verao', justificativa: 'motivo', ...mudanca,
+    }
+    await registrarTransferencia(t)
+    return t
+  }
+  const restante = async () => verbaDaTemporada((await repos.temporadas.listar())[0]!, await lerFontesDaVerba()).restante
+
+  test('sem valor, recebe valor, clube e jogador, com aviso na prévia', async () => {
+    await importar('2026-07-01', comNome)
+    const t = await digitar()
+    const previa = await importar('2026-08-17', comVenda)
+    expect(previa.propostas).toEqual([])
+    expect(previa.negociosCompletos).toMatchObject([{ antes: { id: t.id, valor: null }, depois: { jogadorId: 900006, valor: 80_000, clube: 'Cumbre CF' } }])
+    expect(await repos.transferencias.listar()).toMatchObject([
+      { id: t.id, jogadorId: 900006, nome: NOME, valor: 80_000, clube: 'Cumbre CF', data: '2026-07-15', justificativa: 'motivo' },
+    ])
+    expect(await repos.lancamentos.listar()).toHaveLength(1)
+    expect((await importar('2026-08-17', comVenda)).negociosCompletos).toEqual([])
+    expect(await registrosComProblema()).toEqual([])
+  })
+
+  test('digitado depois do save como fora da verba: o negócio provado vence, e a venda não soma outra vez', async () => {
+    await importar('2026-07-01', comNome)
+    await importar('2026-08-17', comVenda)
+    // Só o digitado existe: a proposta foi apagada pelo usuário.
+    await repos.transferencias.remover((await repos.transferencias.listar()).map((t) => t.id))
+    await repos.lancamentos.remover((await repos.lancamentos.listar()).map((l) => l.id))
+    await new Promise((pronto) => setTimeout(pronto, 5))
+    await digitar({ valor: 85_000, naVerbaDoSave: false })
+    expect(await restante()).toBe(2_435_000)
+    const previa = await importar('2026-08-17', comVenda)
+    expect(previa.negociosCompletos).toHaveLength(1)
+    expect(await repos.transferencias.listar()).toMatchObject([{ valor: 85_000, naVerbaDoSave: true }])
+    expect(await restante()).toBe(2_350_000)
+  })
+
+  test('identificado e com valor, marcado como fora da verba: o negócio provado também vence', async () => {
+    await importar('2026-07-01', comNome)
+    const chave = (await repos.jogadores.listar()).find((j) => j.jogadorId === 900006)!.id
+    await importar('2026-08-17', semEle)
+    await repos.transferencias.remover((await repos.transferencias.listar()).map((t) => t.id))
+    await new Promise((pronto) => setTimeout(pronto, 5))
+    await digitar({ jogadorId: 900006, jogadorChave: chave, valor: 80_000, naVerbaDoSave: false })
+    await importar('2026-08-17', comVenda)
+    expect(await restante()).toBe(2_350_000)
+  })
+
+  test.each([
+    ['só o sobrenome coincide', [{ nome: 'Tito Portobrás' }]],
+    ['dois registros servem', [{}, { data: '2026-07-20' }]],
+  ])('na dúvida (%s), a prévia pergunta e só completa se o usuário marcar', async (_, registros) => {
+    await importar('2026-07-01', comNome)
+    await importar('2026-08-17', comVenda)
+    await repos.transferencias.remover((await repos.transferencias.listar()).map((t) => t.id))
+    await repos.lancamentos.remover((await repos.lancamentos.listar()).map((l) => l.id))
+    await new Promise((pronto) => setTimeout(pronto, 5))
+    for (const r of registros) await digitar({ valor: 80_000, naVerbaDoSave: false, ...r })
+    const previa = await prepararPrevia(await salvarNaData('2026-08-17', comVenda))
+    expect(previa.negociosCompletos).toEqual([])
+    expect(previa.propostas).toHaveLength(1)
+    const [p] = previa.propostas
+    expect(previa.ligacoes[p!.id]).toMatchObject({ certa: false })
+    const antes = await repos.transferencias.listar()
+    await aplicar(previa, { transferenciasAceitas: [], arquivarPosteriores: false })
+    expect(await repos.transferencias.listar()).toEqual(antes)
+    const outra = await prepararPrevia(await salvarNaData('2026-08-17', comVenda))
+    await aceitar(outra)
+    const depois = await repos.transferencias.listar()
+    expect(depois).toHaveLength(registros.length)
+    expect(depois.filter((t) => t.naVerbaDoSave)).toMatchObject([{ jogadorId: 900006 }])
+  })
+})
+
+describe('I1: jogos remarcados do mesmo adversário', () => {
+  const copa = { tipo: 'copa' as const, mando: 'casa' as const, adversario: 'UD Ventisca' }
+  async function marcar(datas: string[]) {
+    await importar('2026-07-01')
+    const [temporada] = await repos.temporadas.listar()
+    await repos.partidas.salvar(datas.map((data) => ({
+      ...novoRegistro('jogo', 'manual'), chaveSave: null, atuacoes: [], atuacoesCompletas: false, temporadaId: temporada!.id, ...copa,
+      competicao: 'Copa', data, rodada: null, golsPro: null, golsContra: null, escalacao: null, gols: [], lesoes: [], cartoes: [],
+      sliderVersaoId: null, observacao: `nota de ${data}`, rascunho: true,
+    })))
+  }
+  const jogados = (...datas: string[]): Ajuste => (r) => {
+    const [modelo] = r.partidas
+    r.partidas = datas.map((data) => ({ ...modelo!, ...copa, competicao: 'C44', data, chave: `${data}:C44:${modelo!.adversarioId}` }))
+  }
+  const notas = async () => Object.fromEntries((await repos.partidas.listar()).map((p) => [p.data, p.observacao ?? null]))
+
+  test('o de data exata fica com o seu jogo, mesmo que outro venha antes', async () => {
+    await marcar(['2026-08-12'])
+    await importar('2026-08-17', jogados('2026-08-05', '2026-08-12'))
+    expect(await notas()).toEqual({ '2026-08-05': null, '2026-08-12': 'nota de 2026-08-12' })
+  })
+
+  test('entre os remarcados, cada jogo fica com o mais próximo', async () => {
+    await marcar(['2026-08-12', '2026-08-05'])
+    await importar('2026-08-17', jogados('2026-08-06', '2026-08-13'))
+    expect(await notas()).toEqual({ '2026-08-06': 'nota de 2026-08-05', '2026-08-13': 'nota de 2026-08-12' })
+  })
+
+  test('o que o calendário do save ainda marca para aquele dia não é gasto por outro jogo', async () => {
+    await marcar(['2026-08-20'])
+    await importar('2026-08-17', (r) => {
+      jogados('2026-08-10')(r)
+      Object.assign(r, { proximosJogos: [{ ...JOGO, ...copa, competicao: 'C44', data: '2026-08-20' }] })
+    })
+    expect(await notas()).toEqual({ '2026-08-10': null, '2026-08-20': 'nota de 2026-08-20' })
+  })
 })

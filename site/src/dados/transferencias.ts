@@ -23,6 +23,8 @@ export interface Opcoes {
   jogador?: DadosJogador
   /** Na importação: quem o save já põe no elenco mas cuja chegada ainda não foi registrada. */
   aindaNaoChegaram?: ReadonlySet<string>
+  /** O save tem o negócio lançado nas contas: a verba dele já o conta. */
+  provado?: boolean
 }
 
 /** Quem é o jogador de um negócio, mesmo o que só tem o nome digitado. */
@@ -273,7 +275,8 @@ export function ligarTransferencia(id: string, proposta: Transferencia, opcoes: 
     const recebeValor = antes.valor === null && proposta.valor !== null && antes.tipo === proposta.tipo
     const depois: Transferencia = {
       ...antes, jogadorId, jogadorChave, nome, clube: antes.clube ?? proposta.clube, salario: antes.salario ?? proposta.salario,
-      ...(recebeValor && { valor: proposta.valor, naVerbaDoSave: true }),
+      ...(recebeValor && { valor: proposta.valor }),
+      ...((recebeValor || opcoes.provado) && { naVerbaDoSave: true }),
     }
     await repos.transferencias.salvar(depois)
     const lancamento = lancamentoDe(depois)

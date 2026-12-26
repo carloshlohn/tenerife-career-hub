@@ -52,9 +52,30 @@ test('a prévia diz que vai completar o que foi digitado; em dúvida, vem desmar
   })
   await importar(save('2026-09-01', chegada), (painel) => {
     expect(painel.getByRole('checkbox', { name: /Completar o seu registro de Pedro Reforço/ })).not.toBeChecked()
-    expect(painel.getByText(/Marque só se for o mesmo negócio/)).toBeInTheDocument()
+    expect(painel.getByText(/É o mesmo negócio\? Marque/)).toBeInTheDocument()
   })
   expect(await repos.transferencias.listar()).toHaveLength(1)
+})
+
+test('o negócio do save completa o digitado só pelo nome, e a prévia avisa, sem perguntar', async () => {
+  render(<Importar />)
+  await importar(save('2026-08-01', (r) => void (r.jogadores.find((j) => j.id === 900006)!.nome = 'Nilo Portobrás')))
+  await registrarTransferencia({
+    ...novoRegistro('jogo', 'manual'), jogadorId: 0, nome: 'nilo portobras', sentido: 'saida', tipo: 'venda', valor: 90_000, salario: null,
+    clube: null, data: '2026-08-10', temporadaId: (await repos.temporadas.listar())[0]!.id, janela: 'verao', justificativa: null, naVerbaDoSave: false,
+  })
+  const vendido = (r: Rascunho) => {
+    const j = r.jogadores.find((x) => x.id === 900006)!
+    r.elencoIds = r.elencoIds.filter((id) => id !== j.id)
+    Object.assign(j, { nome: 'Nilo Portobrás', clubeId: 700200, clube: 'Cumbre CF' })
+    r.negocios = [{ id: j.id, tipo: 'venda', clubeId: 700200, clube: 'Cumbre CF', valor: 80_000, data: '2026-08-09', salarioNovo: null }]
+  }
+  await importar(save('2026-09-01', vendido), (painel) => {
+    expect(painel.getByRole('heading', { name: 'Negócios completados (1)' })).toBeInTheDocument()
+    expect(painel.getByText('$ 90.000, em 10/08/2026, para Cumbre CF. É o seu registro de nilo portobras. A verba do save já conta este negócio')).toBeInTheDocument()
+    expect(painel.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+  expect(await repos.transferencias.listar()).toMatchObject([{ jogadorId: 900006, valor: 90_000, naVerbaDoSave: true }])
 })
 
 const registro = async (nome: string, data: string) =>

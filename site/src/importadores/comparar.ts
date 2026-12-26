@@ -371,8 +371,8 @@ function completarRegistro(t: Transferencia, n: NegocioDoSave, datasDosSaves: Re
     ...t, valor: t.valor ?? n.valor, clube: t.clube ?? n.clube, data,
     ...(data !== t.data && { janela: janelaDe(data) }),
     salario: t.sentido === 'entrada' ? (t.salario ?? n.salarioNovo) : t.salario,
-    // O save mostra o negócio: a verba dele já o conta.
-    ...(t.entrada === 'manual' && t.valor === null && n.valor !== null && { naVerbaDoSave: true }),
+    // Lançado nas contas do save, a verba dele já o conta, mesmo que o registro diga outra coisa.
+    ...(t.entrada === 'manual' && !t.naVerbaDoSave && n.valor !== null && { naVerbaDoSave: true }),
   }
 }
 
@@ -404,28 +404,19 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
   const outrosNomes = new Map<string, string[]>()
 
   const janelas = ultima && !saveAntigo ? janelasEntre(ultima.dataCarreira, hoje) : []
-  function propor(j: DadosJogador, jogadorChave: string, nome: string, negocio: Negocio, nomeAntigo: string | null = null) {
+  function nomesDe(j: DadosJogador, jogadorChave: string, nome: string, nomeAntigo: string | null = null) {
     // O usuário pode ter digitado o nome que o jogo mostrava antes ou o que o save traz agora.
-    const nomes = [...new Set(
+    return [...new Set(
       [nome, j.nome, nomeAntigo, ...(guardados.get(jogadorChave)?.apelidos ?? []), ...(baseAnterior?.nomesAntigos?.[jogadorChave] ?? [])]
         .filter((n) => n !== null),
     )]
-    // Vale a última do jogador nas janelas: vendido e recomprado, uma nova venda é outra.
-    const registradas = atual.transferencias.filter(
-      (t) =>
-        janelas.includes(chaveDaJanela(t.data, t.janela)) &&
-        (t.jogadorChave && t.jogadorId >= 0
-          ? t.jogadorChave === jogadorChave
-          : t.jogadorId === j.id || nomes.some((n) => t.nome !== null && semAcento(t.nome) === semAcento(n))),
-    )
-    const ultimaDele = registradas.sort(porDataDeRegistro).at(-1)
-    // O empréstimo já registrado não é a venda ou a compra que veio depois dele.
-    const outroNegocio = ultimaDele?.tipo === 'emprestimo' && negocio.tipo !== 'emprestimo'
-    if (ultimaDele?.sentido === negocio.sentido && !outroNegocio) return
+  }
+
+  function montar(j: DadosJogador, jogadorChave: string, nome: string, negocio: Negocio, nomes: string[]): Transferencia {
     // Estável entre a prévia e a gravação; ao registrar, a transferência ganha um id próprio.
     const id = `proposta:${jogadorChave}:${negocio.sentido}`
     outrosNomes.set(id, nomes)
-    propostas.push({
+    return {
       ...novoRegistro('jogo', 'importada'),
       id,
       jogadorId: j.id,
@@ -438,7 +429,24 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
       temporadaId: '',
       janela: janelaDe(hoje),
       justificativa: null,
-    })
+    }
+  }
+
+  function propor(j: DadosJogador, jogadorChave: string, nome: string, negocio: Negocio, nomeAntigo: string | null = null) {
+    const nomes = nomesDe(j, jogadorChave, nome, nomeAntigo)
+    // Vale a última do jogador nas janelas: vendido e recomprado, uma nova venda é outra.
+    const registradas = atual.transferencias.filter(
+      (t) =>
+        janelas.includes(chaveDaJanela(t.data, t.janela)) &&
+        (t.jogadorChave && t.jogadorId >= 0
+          ? t.jogadorChave === jogadorChave
+          : t.jogadorId === j.id || nomes.some((n) => t.nome !== null && semAcento(t.nome) === semAcento(n))),
+    )
+    const ultimaDele = registradas.sort(porDataDeRegistro).at(-1)
+    // O empréstimo já registrado não é a venda ou a compra que veio depois dele.
+    const outroNegocio = ultimaDele?.tipo === 'emprestimo' && negocio.tipo !== 'emprestimo'
+    if (ultimaDele?.sentido === negocio.sentido && !outroNegocio) return
+    propostas.push(montar(j, jogadorChave, nome, negocio, nomes))
   }
 
   /** Classifica a passagem de `antes` a `depois`. Sem um dos dois, ou com a base do clube, não há negócio. */
@@ -512,7 +520,7 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
 
   const partidas = unirPartidas(
     atual.partidas, dados.partidas, inicioDaTemporadaDe(atual.temporadas), donoDoId(doSave, atual.jogadores),
-    atual.sliderVersaoId,
+    atual.sliderVersaoId, new Set((dados.proximosJogos ?? []).map((j) => j.data)),
   )
   const depoisDaUniao = partidasDepois(atual.partidas, partidas)
   const inicio = inicioDaTemporada(hoje)
@@ -579,16 +587,46 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     const completo = antes && completarRegistro(antes, n, datasDosSaves)
     return completo && !igual(antes, completo) ? [{ antes, depois: completo }] : []
   })
-  // O negócio que nenhuma mudança de elenco mostrou, como o de antes da primeira importação. Recusado, não volta.
-  for (const n of saveAntigo ? [] : negocios) {
+  const propostasCompletas = propostas.map(comNegocio)
+
+  // O negócio que nem um registro identificado nem uma mudança de elenco mostram: o de antes da primeira importação, o
+  // de um save anterior a ela, para o qual se volta, ou o que o usuário digitou só pelo nome.
+  const doMovimento = [...propostasCompletas, ...propostasDaVolta]
+  const soltos = new Map<string, NegocioDoSave>()
+  const avulsas = negocios.flatMap((n) => {
     const jogadorChave = dono(n.id)
     const j = noSave.get(n.id)
-    const visto = (guardada ?? ultima)?.negocios?.some((x) => mesmoNegocio(x, n))
-    if (!j || visto || registros.get(n)) continue
-    if (propostas.some((p) => p.jogadorChave === jogadorChave && p.sentido === sentidoDe(n))) continue
-    propor(j, jogadorChave, nomeDoJogador(j, guardados.get(jogadorChave)?.nomeCorrigido), { sentido: sentidoDe(n), tipo: n.tipo, clube: n.clube })
+    const mesma = (p: Transferencia) => p.jogadorChave === jogadorChave && p.sentido === sentidoDe(n)
+    if (!j || registros.get(n) || doMovimento.some(mesma)) return []
+    const nome = nomeDoJogador(j, guardados.get(jogadorChave)?.nomeCorrigido)
+    const p = comNegocio(montar(
+      j, jogadorChave, nome, { sentido: sentidoDe(n), tipo: n.tipo, clube: n.clube }, nomesDe(j, jogadorChave, nome),
+    ))
+    if (soltos.has(p.id)) return []
+    soltos.set(p.id, n)
+    return [p]
+  })
+  const elos = ligar([...doMovimento, ...avulsas], completaveis.filter((t) => !comDono.has(t.id)), outrosNomes)
+  const vista = guardada ?? ultima
+  for (const p of avulsas) {
+    const n = soltos.get(p.id)!
+    const elo = elos[p.id]
+    const antes = elo && completaveis.find((t) => t.id === elo.id)
+    if (antes && elo.certa) {
+      // Só um registro tem aquele nome: é este negócio, que passa a dizer quem é o jogador.
+      comDono.add(antes.id)
+      const { jogadorId, jogadorChave, nome } = p
+      negociosCompletos.push({ antes, depois: { ...completarRegistro(antes, n, datasDosSaves), jogadorId, jogadorChave, nome } })
+      continue
+    }
+    if (saveAntigo) {
+      propostasDaVolta.push(p)
+      continue
+    }
+    // O já mostrado e recusado não volta, a não ser que um registro digitado depois possa ser ele: na dúvida, pergunta.
+    const visto = vista?.negocios?.some((x) => mesmoNegocio(x, n)) ?? false
+    if (!visto || (antes && antes.criadoEm > vista!.criadoEm)) propostasCompletas.push(p)
   }
-  const propostasCompletas = propostas.map(comNegocio)
   const renomeados = doSave.filter((j) => {
     const guardado = guardados.get(chaveDe(j))
     const antigo = guardado?.jogador ?? antigos.get(j.id)
@@ -609,7 +647,7 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     chegadas,
     saidas,
     propostas: propostasCompletas,
-    ligacoes: ligar([...propostasCompletas, ...propostasDaVolta], completaveis, outrosNomes),
+    ligacoes: ligar([...propostasCompletas, ...propostasDaVolta], completaveis.filter((t) => !comDono.has(t.id)), outrosNomes),
     propostasDaVolta,
     temporadasSemFim: saveAntigo ? [] : semFimAoChegarEm(atual, hoje),
     partidas,

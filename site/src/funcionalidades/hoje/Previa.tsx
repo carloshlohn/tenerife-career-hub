@@ -120,7 +120,8 @@ function Proposta({ proposta: p, ligacao, moeda, marcada, aoMarcar }: Propriedad
       )}
       {ligacao && !ligacao.certa && (
         <small>
-          Pode ser outro jogador. Marque só se for o mesmo negócio; se não for, registre este em Mercado, Negociações.
+          Pode ser outro jogador. É o mesmo negócio? Marque, e o dinheiro dele não conta duas vezes. Sem marcar, o seu
+          registro fica como está, como outro negócio.
         </small>
       )}
     </>
@@ -343,12 +344,14 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
       {negociosCompletos.length > 0 && (
         <Secao titulo={`Negócios completados (${negociosCompletos.length})`}>
           <Lista
-            itens={negociosCompletos.map(({ depois: t }) => (
+            itens={negociosCompletos.map(({ antes, depois: t }) => (
               <li key={t.id}>
                 {t.nome}
                 <small>
                   {t.valor === null ? '' : `${formatarDinheiro(t.valor, moeda)}, `}em {dataCurta(t.data)}
                   {t.clube && `, ${t.sentido === 'saida' ? 'para' : 'de'} ${t.clube}`}
+                  {antes.jogadorChave !== t.jogadorChave && `. É o seu registro de ${antes.nome}`}
+                  {antes.naVerbaDoSave === false && t.naVerbaDoSave && '. A verba do save já conta este negócio'}
                 </small>
               </li>
             ))}

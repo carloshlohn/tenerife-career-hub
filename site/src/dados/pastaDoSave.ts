@@ -67,9 +67,13 @@ export async function procurarSave(pasta: PastaDoSave, pedir = false): Promise<P
     if (data === '' || (ultima && data < ultima.dataCarreira)) return { situacao: 'nada' }
 
     const lidos = (await Promise.all(daData.map(async (e) => {
-      const arquivo = await e.getFile!()
-      const cabecalho = await lerCabecalhoDe(arquivo).catch(() => null)
-      return cabecalho ? [{ arquivo, cabecalho }] : []
+      // Arquivo estragado, ou que saiu da pasta no meio da procura, não derruba a procura dos outros.
+      try {
+        const arquivo = await e.getFile!()
+        return [{ arquivo, cabecalho: await lerCabecalhoDe(arquivo) }]
+      } catch {
+        return []
+      }
     }))).flat()
     const maisNovo = lidos.sort((a, b) =>
       Date.parse(a.cabecalho.geradoEm) - Date.parse(b.cabecalho.geradoEm) || a.arquivo.lastModified - b.arquivo.lastModified).at(-1)

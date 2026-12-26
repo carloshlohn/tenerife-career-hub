@@ -159,6 +159,28 @@ describe('próximos jogos', () => {
     expect(marcados(copa, [jogada({ data: '2030-08-20', tipo: 'copa' })])).toHaveLength(1)
   })
 
+  test('M1: um jogo já contado no save não esconde o próximo contra o mesmo clube', () => {
+    const copa = { tipo: 'copa' as const, competicao: 'C9' }
+    const jogado = jogada({ data: '2030-08-10', tipo: 'copa', chaveSave: '2030-08-10:C9:9' })
+    expect(marcados([jogo('2030-08-24', copa)], [jogado])).toHaveLength(1)
+    // O jogo do dia do save, registrado depois dele, sai.
+    expect(marcados([jogo('2030-08-17', copa), jogo('2030-08-24', copa)], [jogada({ data: '2030-08-17', tipo: 'copa' })]).map((j) => j.data)).toEqual(['2030-08-24'])
+  })
+
+  test('o marcado à mão que ficou para trás continua na lista', () => {
+    const lista = marcados([jogo('2030-08-17')], [jogada({ id: 'antigo', data: '2030-08-17', golsPro: null, golsContra: null })], '2030-08-20')
+    expect(lista.map((j) => j.partidaId)).toEqual(['antigo'])
+  })
+
+  test('dois marcados à mão contra o mesmo clube se juntam cada um ao seu', () => {
+    const vazio = { golsPro: null, golsContra: null, tipo: 'copa' as const }
+    const copa = { tipo: 'copa' as const, competicao: 'C9' }
+    const lista = marcados([jogo('2030-08-21', copa), jogo('2030-08-28', copa)], [
+      jogada({ id: 'b', data: '2030-08-28', ...vazio }), jogada({ id: 'a', data: '2030-08-20', ...vazio }),
+    ])
+    expect(lista.map((j) => [j.data, j.partidaId])).toEqual([['2030-08-21', 'a'], ['2030-08-28', 'b']])
+  })
+
   test('o marcado à mão se junta ao do save, com a data do save; os outros continuam', () => {
     const vazio = { golsPro: null, golsContra: null }
     const lista = marcados([jogo('2030-08-21')], [

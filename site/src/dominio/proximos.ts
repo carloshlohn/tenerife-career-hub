@@ -3,7 +3,7 @@ import type { ProximoJogo } from '../contrato/arquivoSave'
 import type { Importacao, Partida, Temporada } from '../dados/modelos'
 import { nomeComparavel, SEM_NOME } from './adversario'
 import { DIAS_DE_REMARCACAO, diasEntre, inicioDaTemporada } from './calendario'
-import { ultimoConhecido } from './disponiveis'
+import { ultimaCom } from './disponiveis'
 import { jaJogada } from './mar'
 
 const NOME_DO_TIPO = { liga: 'Liga', copa: 'Copa', amistoso: 'Amistoso' }
@@ -18,16 +18,36 @@ export interface Marcado extends Pick<Partida, 'data' | 'adversario' | 'mando' |
   partidaId: string | null
 }
 
-function ehOMesmo(p: Partida, j: ProximoJogo): boolean {
+/** Quantos dias separam o registro e o jogo do save, se os dois podem ser o mesmo; null se não. Sem data, o último a valer. */
+function distancia(p: Partida, j: ProximoJogo): number | null {
   // O clube joga uma vez por dia.
-  if (p.data === j.data) return true
-  if (p.mando !== j.mando || p.tipo !== j.tipo) return false
+  if (p.data === j.data) return 0
+  if (p.mando !== j.mando || p.tipo !== j.tipo) return null
   const [, competicao, clube] = p.chaveSave?.split(':') ?? []
   const mesmoClube = clube === undefined
     ? j.adversario !== null && nomeComparavel(p.adversario) === nomeComparavel(j.adversario)
     : competicao === j.competicao && clube === String(j.adversarioId)
+  if (!mesmoClube) return null
+  if (p.data === null) return Infinity
+  const dias = diasEntre(p.data, j.data)
   // Na liga, cada mando com o mesmo adversário só acontece uma vez.
-  return mesmoClube && (p.data === null || p.tipo === 'liga' || diasEntre(p.data, j.data) <= DIAS_DE_REMARCACAO)
+  return p.tipo === 'liga' || dias <= DIAS_DE_REMARCACAO ? dias : null
+}
+
+/** Liga cada registro ao jogo do save mais próximo dele, um para um. */
+function parear(partidas: Partida[], jogos: ProximoJogo[]): Map<ProximoJogo, Partida> {
+  const possiveis = partidas.flatMap((p) => jogos.flatMap((j) => {
+    const dias = distancia(p, j)
+    return dias === null ? [] : [{ p, j, dias }]
+  })).sort((a, b) => (a.dias === b.dias ? 0 : a.dias - b.dias))
+  const pares = new Map<ProximoJogo, Partida>()
+  const usadas = new Set<Partida>()
+  for (const { p, j } of possiveis) {
+    if (pares.has(j) || usadas.has(p)) continue
+    pares.set(j, p)
+    usadas.add(p)
+  }
+  return pares
 }
 
 /** A data mais nova que o site conhece: a do último save ou a do último jogo registrado depois dele. */
@@ -39,19 +59,22 @@ export function proximosJogos(
   importacoes: Importacao[], partidas: Partida[], temporada: Pick<Temporada, 'id' | 'inicio'>, hoje: string,
 ): Marcado[] {
   const daqui = partidas.filter((p) => p.temporadaId === temporada.id)
-  const jogadas = daqui.filter(jaJogada)
-  const usados = new Set<string>()
-  const doSave = (ultimoConhecido(importacoes, 'proximosJogos') ?? [])
-    .filter((j) => j.data >= hoje && inicioDaTemporada(j.data) === inicioDaTemporada(temporada.inicio))
-    .filter((j) => !jogadas.some((p) => ehOMesmo(p, j)))
-    .map((j): Marcado => {
-      const digitado = daqui.find((p) => !jaJogada(p) && !usados.has(p.id) && ehOMesmo(p, j))
-      if (digitado) usados.add(digitado.id)
-      return {
-        chave: `${j.data}:${j.competicao}:${j.adversarioId}`, data: j.data, adversario: j.adversario ?? digitado?.adversario ?? SEM_NOME,
-        mando: j.mando, competicao: nomeDaCompeticao(j), tipo: j.tipo, rodada: j.rodada, partidaId: digitado?.id ?? null,
-      }
-    })
+  const save = ultimaCom(importacoes, 'proximosJogos')
+  const doCalendario = (save?.proximosJogos ?? []).filter((j) => inicioDaTemporada(j.data) === inicioDaTemporada(temporada.inicio))
+  // O que o save já contava como jogado não é nenhum dos que ele marca; no dia dele, só o jogo daquele dia.
+  const depoisDoSave = (p: Partida) => save !== null &&
+    (p.data === null ? p.criadoEm > save.criadoEm : p.data > save.dataCarreira || doCalendario.some((j) => j.data === p.data))
+  const jogados = parear(daqui.filter((p) => jaJogada(p) && depoisDoSave(p)), doCalendario)
+  const porJogar = doCalendario.filter((j) => !jogados.has(j) && j.data >= hoje)
+  const marcados = parear(daqui.filter((p) => !jaJogada(p)), porJogar)
+  const usados = new Set([...marcados.values()].map((p) => p.id))
+  const doSave = porJogar.map((j): Marcado => {
+    const digitado = marcados.get(j)
+    return {
+      chave: `${j.data}:${j.competicao}:${j.adversarioId}`, data: j.data, adversario: j.adversario ?? digitado?.adversario ?? SEM_NOME,
+      mando: j.mando, competicao: nomeDaCompeticao(j), tipo: j.tipo, rodada: j.rodada, partidaId: digitado?.id ?? null,
+    }
+  })
   const digitados = daqui.filter((p) => !jaJogada(p) && !usados.has(p.id)).map((p): Marcado => ({
     chave: p.id, data: p.data, adversario: p.adversario, mando: p.mando, competicao: p.competicao, tipo: p.tipo, rodada: p.rodada, partidaId: p.id,
   }))

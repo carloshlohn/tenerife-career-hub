@@ -11,6 +11,7 @@ import {
   type Partida,
   type Registro,
   type Temporada,
+  type Transferencia,
 } from '../dados/modelos'
 import { atualizarNomes, comNomesConhecidos, nomesAntigosDe } from '../dados/nomes'
 import { salvarPartidas } from '../dados/partidas'
@@ -262,7 +263,12 @@ const areasDe = ({ dados }: ArquivoLido): Partial<Importacao> =>
 /** Põe nos registros o valor, a data e o clube que o save informa. */
 async function completarNegocios(completos: Previa['negociosCompletos']) {
   const temporadas = await repos.temporadas.listar()
-  for (const { depois } of completos) {
+  for (const { antes, depois } of completos) {
+    // Digitado só pelo nome: passa a saber quem é o jogador.
+    if (antes.jogadorChave !== depois.jogadorChave) {
+      await ligarTransferencia(antes.id, depois, { provado: depois.naVerbaDoSave })
+      continue
+    }
     const daData = temporadas.find((t) => inicioDaTemporada(t.inicio) === inicioDaTemporada(depois.data))
     await mudarTransferencia({ ...depois, temporadaId: daData?.id ?? depois.temporadaId }, 'importada')
   }
@@ -291,8 +297,8 @@ async function completarImportacao(antes: Importacao, arquivo: ArquivoLido) {
 async function criarPrimeiraTatica({ dados, jogadores }: ArquivoLido) {
   if ((await repos.taticas.listar({ arquivados: true })).length > 0) return
   const elenco = new Set(dados.elencoIds)
-  const fora = new Set((dados.lesoes ?? []).filter((l) => l.retorno > dados.dataCarreira).map((l) => l.id))
-  const candidatos = jogadores.filter((j) => elenco.has(j.id) && !fora.has(j.id))
+  // O lesionado entra: as telas já põem o substituto enquanto ele está fora, e ele volta ao time sozinho.
+  const candidatos = jogadores.filter((j) => elenco.has(j.id))
   await repos.taticas.salvar({
     ...novoRegistro('jogo', 'gerada'),
     id: 'tatica:4-4-2',
@@ -403,13 +409,15 @@ async function gravar(
   const ligacoes = ligacoesValendo(registrar, daVolta?.ligacoes ?? atual.ligacoes, aceitas)
   const temporadaDe = (dia: string) =>
     (estado.temporadas.find((t) => inicioDaTemporada(t.inicio) === inicioDaTemporada(dia)) ?? temporada).id
+  const provado = (p: Transferencia) =>
+    (dados.negocios ?? []).some((n) => n.id === p.jogadorId && (n.tipo === 'venda') === (p.sentido === 'saida') && n.valor !== null)
   let alertas = 0
   for (const [i, proposta] of registrar.entries()) {
     // O save já traz todos os que chegam: cada um é conferido sem os que vêm depois dele na lista.
     const aindaNaoChegaram = new Set(registrar.slice(i + 1).filter((p) => p.sentido === 'entrada').map(quemE))
     const ligada = ligacoes[proposta.id]
     alertas += ligada
-      ? await ligarTransferencia(ligada.id, proposta, { aindaNaoChegaram })
+      ? await ligarTransferencia(ligada.id, proposta, { aindaNaoChegaram, provado: provado(proposta) })
       : (await registrarTransferencia(
           { ...proposta, id: crypto.randomUUID(), temporadaId: temporadaDe(proposta.data) }, { aindaNaoChegaram },
         )).length

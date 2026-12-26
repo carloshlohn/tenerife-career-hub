@@ -12,12 +12,16 @@ export type Lesionados = ReadonlyMap<number, Lesao>
 
 const DIAS_DE_AUSENCIA_LONGA = 60
 
-/** Uma área do save mais novo que a trouxe. Null: nenhum trouxe. */
-export function ultimoConhecido<A extends AreaDoSave>(importacoes: Importacao[], area: A): NonNullable<Importacao[A]> | null {
-  const comArea = importacoes.filter((i) => i[area] != null)
+/** O save mais novo que trouxe a área. */
+export function ultimaCom(importacoes: Importacao[], area: AreaDoSave): Importacao | null {
+  return importacoes.filter((i) => i[area] != null)
     .sort((a, b) => a.dataCarreira.localeCompare(b.dataCarreira) || a.criadoEm.localeCompare(b.criadoEm))
-  return comArea.at(-1)?.[area] ?? null
+    .at(-1) ?? null
 }
+
+/** O que ele trouxe. Null: nenhum trouxe. */
+export const ultimoConhecido = <A extends AreaDoSave>(importacoes: Importacao[], area: A): NonNullable<Importacao[A]> | null =>
+  ultimaCom(importacoes, area)?.[area] ?? null
 
 /** Quem ainda não voltou. No dia do retorno, já está à disposição. */
 export const lesionadosEm = (importacoes: Importacao[], hoje: string): Lesionados =>

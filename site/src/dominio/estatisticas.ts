@@ -211,6 +211,8 @@ export function totaisParciais(jogador: RefJogador, fontes: Fontes): { oficiais:
     .flatMap((i) => i.jogosNaoLidos ?? [])
     .filter((jogo) => !doSave.some((p) => p.data === jogo.data))
   const ultima = importacoes.at(-1)
+  // O save veio sem estatísticas: nada garante que o guardado está em dia.
+  if (ultima?.estatisticasLidas === false) return { oficiais: true, amistosos: true }
   const marcado = ultima?.incompletos.includes(jogador.jogadorId) ?? false
   // Sem a lista de não lidos ou sem jogo guardado, não há como dizer que o que faltava já chegou.
   const semProva = ultima?.jogosNaoLidos === undefined || doSave.length === 0

@@ -4,9 +4,10 @@ import { db } from './banco'
 import { exemplos } from './backup.test-util'
 import { novoRegistro, type Partida } from './modelos'
 import { repos } from './repositorios'
+import { SEM_NOME } from '../dominio/adversario'
 import { temporadaNova } from '../dominio/temporada'
 import {
-  apagarJogo, atualizarSequencias, desfazerRegistro, encerrarTemporada, ErroJogoRepetido, reabrirTemporada, registrarJogo,
+  apagarJogo, atualizarSequencias, desfazerRegistro, encerrarTemporada, ErroJogoRepetido, ErroOutraTemporada, reabrirTemporada, registrarJogo,
   salvarMeta, type PartidaDigitada,
 } from './temporadas'
 
@@ -170,4 +171,93 @@ test('meta reaberta sai da crônica', async () => {
   expect(await doTipo('meta')).toMatchObject([{ dados: { descricao: 'Subir', situacao: 'cumprida' } }])
   await salvarMeta(temporada, { ...meta, situacao: 'aberta' })
   expect(await doTipo('meta')).toEqual([])
+})
+
+test('jogo do save mantém o nome do adversário; só o sem nome aceita o digitado', async () => {
+  await repos.temporadas.salvar({ ...temporadaNova('2026-07-01'), id: 't' })
+  const doSave = (id: string, adversario: string, d: number) => ({
+    ...digitada({ id, data: dia(d), chaveSave: id, adversario }), temporadaId: 't', sliderVersaoId: null, rascunho: false,
+  })
+  const [comNome, semNome] = [doSave('a', 'UD Serrania', 1), doSave('b', SEM_NOME, 2)]
+  await repos.partidas.salvar([comNome, semNome])
+  await registrarJogo({ ...comNome, adversario: 'serania' })
+  await registrarJogo({ ...semNome, adversario: 'Portela' })
+  expect((await repos.partidas.obter('a'))!.adversario).toBe('UD Serrania')
+  expect((await repos.partidas.obter('b'))!.adversario).toBe('Portela')
+})
+
+const inicios = async () => (await repos.temporadas.listar({ arquivados: true })).map((t) => t.inicio).sort()
+
+test('data de outra temporada não a cria sem confirmação', async () => {
+  await registrarJogo(digitada({ data: dia(1) }))
+  await expect(registrarJogo(digitada({ data: '2027-09-05' }))).rejects.toBeInstanceOf(ErroOutraTemporada)
+  expect(await inicios()).toEqual(['2026-07-01'])
+  expect(await repos.partidas.listar()).toHaveLength(1)
+})
+
+test('desfazer ou apagar leva a temporada que o jogo criou, se ficou vazia', async () => {
+  await registrarJogo(digitada({ data: dia(1) }))
+  const errado = digitada({ data: '2027-09-05' })
+  await desfazerRegistro(await registrarJogo(errado, 5, true))
+  expect(await inicios()).toEqual(['2026-07-01'])
+  await registrarJogo(errado, undefined, true)
+  await apagarJogo(errado.id)
+  expect(await inicios()).toEqual(['2026-07-01'])
+
+  await registrarJogo(errado, undefined, true)
+  const outra = (await repos.temporadas.listar()).find((t) => t.inicio === '2027-07-01')!
+  await salvarMeta(outra, { ...novoRegistro('jogo', 'manual'), temporadaId: outra.id, descricao: 'Subir', situacao: 'aberta' })
+  await apagarJogo(errado.id)
+  expect(await inicios()).toEqual(['2026-07-01', '2027-07-01'])
+})
+
+test('corrigir a data também tira a temporada criada por engano, e desfazer a traz de volta', async () => {
+  await registrarJogo(digitada({ data: dia(1) }))
+  const errado = digitada({ data: '2027-09-05' })
+  await registrarJogo(errado, undefined, true)
+  const desfazer = await registrarJogo({ ...errado, data: dia(5) })
+  expect(await inicios()).toEqual(['2026-07-01'])
+  await desfazerRegistro(desfazer)
+  expect(await inicios()).toEqual(['2026-07-01', '2027-07-01'])
+})
+
+test('o resumo gravado diz quando é parcial', async () => {
+  await repos.temporadas.salvar({ ...temporadaNova('2026-07-01'), id: 't', fimNaoImportado: true })
+  await encerrarTemporada('t')
+  expect((await repos.temporadas.obter('t'))!.resumo).toMatchObject({ parcial: true })
+  expect(await registrosComProblema()).toEqual([])
+})
+
+
+test('apagar o último jogo não leva a temporada antiga com posição digitada, mesmo com outra aberta', async () => {
+  const jogo = digitada({ data: dia(1) })
+  await registrarJogo(jogo, 4)
+  await repos.temporadas.salvar(temporadaNova('2027-07-01'))
+  await apagarJogo(jogo.id)
+  expect(await inicios()).toEqual(['2026-07-01', '2027-07-01'])
+})
+
+test('apagar um jogo, que não tem desfazer, nunca leva a posição digitada nem a verba', async () => {
+  // Só a temporada 2027/28, de quem começou o site no meio da carreira.
+  const comPosicao = digitada({ data: '2027-09-01' })
+  await registrarJogo(comPosicao, 4, true)
+  await apagarJogo(comPosicao.id)
+  expect(await inicios()).toEqual(['2027-07-01'])
+
+  await repos.temporadas.salvar({ ...temporadaNova('2028-07-01'), verbaTransferencias: 500 })
+  const comVerba = digitada({ data: '2028-09-01' })
+  await registrarJogo(comVerba)
+  await apagarJogo(comVerba.id)
+  expect(await inicios()).toEqual(['2027-07-01', '2028-07-01'])
+})
+
+test('corrigir o ano errado remove a temporada com posição digitada, e desfazer a devolve', async () => {
+  await repos.temporadas.salvar({ ...temporadaNova('2026-07-01'), encerrada: true })
+  const jogo = digitada({ data: '2028-09-01' })
+  await registrarJogo(jogo, 4, true)
+  const desfazer = await registrarJogo({ ...jogo, data: '2027-09-01' }, undefined, true)
+  expect(await inicios()).toEqual(['2026-07-01', '2027-07-01'])
+  await desfazerRegistro(desfazer)
+  expect(await repos.temporadas.obter('temporada:2028-07-01')).toMatchObject({ posicaoDigitada: 4 })
+  expect(await inicios()).toEqual(['2026-07-01', '2028-07-01'])
 })

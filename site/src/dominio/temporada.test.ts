@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest'
-import { novoRegistro, type Classificacao, type Partida } from '../dados/modelos'
+import { novoRegistro, type Classificacao, type Importacao, type Partida } from '../dados/modelos'
 import type { Jogado } from './mar'
 import {
   jogoRepetido, marcosDaCarreira, METAS_INICIAIS, metasDa, metasSeguintes, posicaoNaLiga, resumir, rodadas, sequencias,
-  temporadaAtual, temporadaNova, ultimaEscalacao,
+  temporadaAtual, temporadaNova, temporadaParcial, ultimaEscalacao,
 } from './temporada'
 
 let n = 0
@@ -45,6 +45,15 @@ test('a classificação do save vence a posição digitada', () => {
   const tabela = (data: string, posicao: number): Classificacao =>
     ({ ...novoRegistro('jogo', 'importada'), data, temporadaId: 't', linhas: [{ ...linha, posicao }] })
   expect(posicaoNaLiga([tabela('2026-10-01', 7), tabela('2026-09-01', 9)], digitada)).toMatchObject({ valor: 7, origem: 'save' })
+})
+
+test('antes do primeiro jogo, a tabela do save não diz a posição', () => {
+  const linha = {
+    clubeId: 260, clube: 'CD Tenerife', posicao: 11, jogos: 0, vitorias: 0, empates: 0, derrotas: 0, golsPro: 0, golsContra: 0, pontos: 0,
+  }
+  const tabela: Classificacao = { ...novoRegistro('jogo', 'importada'), data: '2026-07-01', temporadaId: 't', linhas: [linha] }
+  expect(posicaoNaLiga([tabela], temporada)).toMatchObject({ valor: null, origem: 'digitada', linha: null, tabela })
+  expect(posicaoNaLiga([tabela], { ...temporada, posicaoDigitada: 4 })).toMatchObject({ valor: 4, origem: 'digitada' })
 })
 
 test('resume os resultados', () => {
@@ -104,4 +113,41 @@ test('a última escalação vem do último jogo e só mantém quem está no elen
   ]
   expect(ultimaEscalacao(partidas, [], new Set([2]))).toEqual({ formacao: '4-3-3', titulares: { gol: 2, ata: null } })
   expect(ultimaEscalacao([], [], new Set([2]))).toBeNull()
+})
+
+test('o clássico é só contra a UD Las Palmas: o time B não conta', () => {
+  const timeB = jogo('3-0', { adversario: 'Las Palmas Atlético' })
+  const classico = jogo('2-1', { adversario: 'Las Palmas' })
+  expect(marcosDaCarreira([timeB, classico], true).find((m) => m.chave === 'classico')?.jogo).toBe(classico)
+  expect(marcosDaCarreira([timeB], true).map((m) => m.chave)).toEqual(['primeira-vitoria'])
+})
+
+test('os totais da temporada são parciais enquanto falta jogo ou estatística; jogo digitado cobre o que falta', () => {
+  const importacao = (dados: Partial<Importacao> = {}): Importacao => ({
+    ...novoRegistro('jogo', 'importada'), dataCarreira: '2026-10-01', geradoEm: '', sha256: '', temporadaId: 't', descartados: 0,
+    incompletos: [1], jogosNaoLidos: [], estatisticasLidas: true, cedidos: [], avisos: [], ...dados,
+  })
+  const parcial = (importacoes: Importacao[], partidas: Partida[] = [], mudanca = {}) =>
+    temporadaParcial({ ...temporada, ...mudanca }, { partidas, importacoes, classificacoes: [] })
+  expect(parcial([])).toBe(false)
+  expect(parcial([importacao()])).toBe(false)
+  expect(parcial([], [], { fimNaoImportado: true })).toBe(true)
+  expect(parcial([importacao({ estatisticasLidas: false })])).toBe(true)
+  const falta = importacao({ jogosNaoLidos: [{ data: '2026-09-20', tipo: 'copa' }] })
+  expect(parcial([falta])).toBe(true)
+  expect(parcial([falta], [jogo('1-0', { data: '2026-09-20', tipo: 'copa' })])).toBe(false)
+})
+
+test('a última escalação é a do último jogo disputado, e um antigo sem data não passa na frente', () => {
+  const escalado = (goleiro: number, dados: Partial<Partida>) =>
+    jogo('1-0', { escalacao: { formacao: '4-4-2', titulares: { GK: goleiro } }, ...dados })
+  const semData = escalado(1, { criadoEm: '2026-08-01T00:00:00.000Z' })
+  const comData = escalado(2, { data: '2026-09-10', criadoEm: '2026-09-10T00:00:00.000Z' })
+  expect(ultimaEscalacao([semData, comData], [], new Set([1, 2]))!.titulares).toEqual({ GK: 2 })
+})
+
+test('com jogos não lidos, só vale o número de rodada que foi gravado', () => {
+  const liga = [jogo('1-0', { id: 'a' }), jogo('1-0', { id: 'b', rodada: 21 }), jogo('1-0', { id: 'c' })]
+  expect([...rodadas(liga, true)]).toEqual([['b', 21]])
+  expect([...rodadas(liga).values()]).toEqual([1, 21, 22])
 })

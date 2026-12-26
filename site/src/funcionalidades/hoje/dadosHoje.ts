@@ -1,13 +1,12 @@
 // O que a página Hoje mostra, calculado dos registros guardados.
-import type { LinhaTabela } from '../../contrato/arquivoSave'
-import type { Classificacao, Moeda, Partida } from '../../dados/modelos'
+import type { Moeda, Partida } from '../../dados/modelos'
 import { repos } from '../../dados/repositorios'
 import { inicioDaTemporada, nomeDaTemporadaEm } from '../../dominio/calendario'
 import { observar, type Observacao } from '../../dominio/diretor'
 import { lugares } from '../../dominio/escalacao'
 import { maioresMudancas, serieEvolucao } from '../../dominio/estatisticas'
 import { FORMACOES } from '../../dominio/formacoes'
-import { jaJogada, jogosEncerrados, porData, resultadoDe, type Jogado } from '../../dominio/mar'
+import { depoisDaTabela, jaJogada, jogosEncerrados, jogosSemPlacar, porData, resultadoDe, ultimaTabela, type Jogado } from '../../dominio/mar'
 import { carregarElenco, dadosDe, nomeCurto, nomeDe, taticaVazia } from '../elenco/dadosElenco'
 import { lugarDa } from '../elenco/Observacoes'
 
@@ -39,8 +38,12 @@ export interface DadosDeHoje {
   proximo: Partida | null
   /** Só os da liga, em ordem. */
   liga: Jogado[]
+  /** Jogos da liga que a tabela conta e não têm placar aqui. */
+  semPlacar: number
   posicao: number | null
   pontos: number | null
+  /** Sem a tabela do save, os pontos são a soma dos jogos registrados: podem faltar jogos. */
+  pontosDosRegistros: boolean
   /** Data da tabela, quando já há jogo da liga depois dela. */
   tabelaDe: string | null
   verba: number | null
@@ -72,24 +75,17 @@ function textoDe(o: Observacao, nomes: Map<number, string>): string {
 /** O menor encaixe sempre existe, por isso fica por último. */
 const URGENCIA: Record<Observacao['tipo'], number> = { sucessao: 0, profundidade: 1, contrato: 2, encaixe: 3 }
 
-function daTabela(classificacoes: Classificacao[], temporadaId: string): { linha: LinhaTabela; data: string } | null {
-  const ultima = classificacoes
-    .filter((c) => c.temporadaId === temporadaId)
-    .sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm.localeCompare(b.criadoEm))
-    .at(-1)
-  const linha = ultima?.linhas.find((l) => l.clubeId === TENERIFE)
-  return linha ? { linha, data: ultima!.data } : null
-}
-
 export async function carregarHoje(): Promise<DadosDeHoje> {
   const [dados, classificacoes] = await Promise.all([carregarElenco(), repos.classificacoes.listar()])
   const { partidas, temporadaId, temporadas, fotos, pesos, moeda } = dados
   const encerrados = jogosEncerrados(partidas, temporadaId)
   const liga = encerrados.filter((p) => p.tipo === 'liga')
+  const tabela = ultimaTabela(classificacoes, temporadaId)
   // O usuário pode registrar jogos depois do último save.
-  const hoje = [dados.hoje, ...encerrados.flatMap((p) => p.data ?? [])].sort().at(-1)!
+  const hoje = [dados.hoje, tabela?.data ?? '', ...encerrados.flatMap((p) => p.data ?? [])].sort().at(-1)!
   const temporada = temporadas.find((t) => t.id === temporadaId)
-  const tabela = daTabela(classificacoes, temporadaId)
+  // Antes do primeiro jogo, a tabela é só uma lista: não diz posição nem pontos.
+  const linha = tabela?.linhas.find((l) => l.clubeId === TENERIFE && l.jogos > 0)
 
   const registros = dados.jogadores.filter((j) => j.noElenco)
   const elenco = registros.map(dadosDe)
@@ -125,9 +121,8 @@ export async function carregarHoje(): Promise<DadosDeHoje> {
     }))
 
   const pontosDosJogos = liga.reduce((soma, j) => soma + { V: 3, E: 1, D: 0 }[resultadoDe(j)], 0)
-  const ultimoDaLiga = liga.at(-1)?.data ?? null
   return {
-    vazio: dados.jogadores.length === 0 && partidas.length === 0 && dados.importacoes.length === 0,
+    vazio: [dados.jogadores, partidas, dados.importacoes, classificacoes].every((lista) => lista.length === 0),
     temporada: nomeDaTemporadaEm(temporada?.inicio ?? hoje),
     inicio: temporada?.inicio ?? inicioDaTemporada(hoje),
     hoje,
@@ -135,10 +130,12 @@ export async function carregarHoje(): Promise<DadosDeHoje> {
     ultimo: encerrados.at(-1) ?? null,
     proximo: partidas.filter((p) => p.temporadaId === temporadaId && !jaJogada(p)).sort(porData)[0] ?? null,
     liga,
-    posicao: tabela?.linha.posicao ?? temporada?.posicaoDigitada ?? null,
+    semPlacar: jogosSemPlacar(liga, tabela),
+    posicao: linha?.posicao ?? temporada?.posicaoDigitada ?? null,
     // Sem a tabela do save, vale a conta dos jogos registrados. Os dois nunca se somam.
-    pontos: tabela?.linha.pontos ?? (liga.length > 0 ? pontosDosJogos : null),
-    tabelaDe: tabela && ultimoDaLiga !== null && ultimoDaLiga > tabela.data ? tabela.data : null,
+    pontos: linha?.pontos ?? (liga.length > 0 ? pontosDosJogos : null),
+    pontosDosRegistros: !linha && liga.length > 0,
+    tabelaDe: tabela && linha && liga.some((p) => depoisDaTabela(p, tabela)) ? tabela.data : null,
     verba: temporada?.verbaTransferencias ?? null,
     jogadores: elenco.length,
     pendencias,
@@ -148,7 +145,7 @@ export async function carregarHoje(): Promise<DadosDeHoje> {
   }
 }
 
-/** "Moreno 18', Prado (2)": quem marcou. Os gols do save não têm minuto; os digitados podem ter. */
+/** "Brumal 18', Prado (2)": quem marcou. Os gols do save não têm minuto; os digitados podem ter. */
 export function autoresDosGols(jogo: Jogado, nomes: Map<string, string>): string | null {
   const nomeDo = (id: number, chave?: string) => (chave && nomes.get(chave)) || `Jogador ${id}`
   const autores: string[] = []

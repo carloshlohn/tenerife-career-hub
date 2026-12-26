@@ -62,7 +62,8 @@ export function Melhores({ dados, alcance, aoAbrir, aoComparar }: Propriedades) 
       )}
       {blocos.map(({ necessidade, sugestoes, total, escondidos }) => {
         const { posicao, referencia, idadeMax, minimo } = necessidade
-        const encaixeMin = minimo === null ? '' : `&encaixeMin=${minimo}`
+        // Sem mínimo, a sugestão ainda exige encaixe conhecido: a busca aberta por ela também.
+        const encaixeMin = `&encaixeMin=${minimo ?? 0}`
         const contra = referencia ? `&contra=${referencia.id}` : ''
         const nome = titulo(necessidade)
         return (

@@ -1,0 +1,196 @@
+// Dinheiro da temporada: a verba do último save, o que veio depois, a folha e os lançamentos.
+import { useState, type FormEvent } from 'react'
+import { novoRegistro, type Lancamento, type Temporada } from '../../dados/modelos'
+import { obterMoeda } from '../../dados/preferencias'
+import { repos } from '../../dados/repositorios'
+import { lerBaseDaVerba, removerLancamento, salvarLancamento } from '../../dados/transferencias'
+import { useRepo } from '../../dados/useRepo'
+import { diaEMes } from '../../dominio/datas'
+import { resumoFinanceiro } from '../../dominio/financas'
+import { jaNaVerba } from '../../dominio/negocios'
+import { Botao } from '../../ui/Botao'
+import { formatarDinheiro } from '../../ui/dinheiro'
+import '../mercado/mercado.css'
+import { CampoNumero, Controle } from '../mercado/partes'
+import './financas.css'
+
+async function carregar() {
+  const [lancamentos, transferencias, importacoes, jogadores, moeda] = await Promise.all([
+    repos.lancamentos.listar(), repos.transferencias.listar(), repos.importacoes.listar(), repos.jogadores.listar(),
+    obterMoeda(),
+  ])
+  return { lancamentos, transferencias, importacoes, moeda, jogadores, verba: await lerBaseDaVerba() }
+}
+
+const TIPOS = {
+  compra: 'Compra', venda: 'Venda', entrada: 'Outra entrada', saida: 'Outra saída',
+} as const
+
+const tipoDe = (l: Lancamento) => (l.tipo === 'outro' ? TIPOS[l.valor < 0 ? 'saida' : 'entrada'] : TIPOS[l.tipo])
+
+/** `atual`: é a temporada em jogo, a única cujo elenco se conhece. */
+export function Financas({ temporada, atual }: { temporada: Temporada; atual: boolean }) {
+  const { dados, erro } = useRepo(carregar)
+  const [falha, setFalha] = useState<string | null>(null)
+  if (erro) return <p role="alert">Não deu para ler as finanças. {erro.message}</p>
+  if (!dados) return <p className="ausente">Abrindo as finanças.</p>
+
+  const { moeda } = dados
+  const elenco = dados.jogadores.filter((j) => j.noElenco).map((j) => j.jogador)
+  const daqui = <T extends { temporadaId: string }>(lista: T[]) => lista.filter((r) => r.temporadaId === temporada.id)
+  const lancamentos = daqui(dados.lancamentos).sort((a, b) => b.data.localeCompare(a.data) || b.criadoEm.localeCompare(a.criadoEm))
+  const save = daqui(dados.importacoes)
+    .sort((a, b) => a.dataCarreira.localeCompare(b.dataCarreira) || a.criadoEm.localeCompare(b.criadoEm))
+    .at(-1) ?? null
+  const negocios = new Map(dados.transferencias.map((t) => [t.id, t]))
+  const foraDaVerba = lancamentos.filter(
+    (l) => !jaNaVerba(l, negocios.get(l.transferenciaId ?? '') ?? null, dados.verba),
+  )
+  // Compra é sempre saída e venda, entrada; nos outros, o sinal diz.
+  const emDinheiro = (l: (typeof lancamentos)[number]) => (l.tipo === 'compra' ? -l.valor : l.valor)
+  const gastos = foraDaVerba.map((l) => -emDinheiro(l)).filter((v) => v > 0)
+  const recebidos = foraDaVerba.map(emDinheiro).filter((v) => v > 0)
+  const total = (valores: number[]) => valores.reduce((a, b) => a + b, 0)
+  const semValor = daqui(dados.transferencias).filter((t) => (t.tipo === 'compra' || t.tipo === 'venda') && t.valor === null)
+  const semValorFora = semValor.filter((t) => !jaNaVerba(t, t, dados.verba))
+  const doMercado = lancamentos.filter((l) => l.tipo !== 'outro')
+
+  const { saldoMercado, folha } = resumoFinanceiro(lancamentos, elenco)
+  const semSalario = elenco.filter((j) => j.salario === null).length
+
+  const dinheiro = (valor: number | null | undefined) =>
+    valor == null ? <span className="ausente">não informado</span> : formatarDinheiro(valor, moeda)
+  /** Sem nenhum valor conhecido não há soma; com alguns, ela é parcial. */
+  const somaDe = (valor: number, conhecidos: number, faltam: number) => {
+    if (faltam === 0) return dinheiro(valor)
+    const falta = `(falta o valor de ${faltam})`
+    return conhecidos === 0
+      ? <span className="ausente">não informado {falta}</span>
+      : <>{dinheiro(valor)}<span className="ausente">, parcial {falta}</span></>
+  }
+  const numeros = [
+    [save ? `Verba no save de ${diaEMes(save.dataCarreira)}` : 'Verba de transferências', dinheiro(save?.verba)],
+    ...(save
+      ? [
+          ['Gasto desde o save', somaDe(total(gastos), gastos.length, semValorFora.filter((t) => t.tipo === 'compra').length)],
+          ['Recebido desde o save', somaDe(total(recebidos), recebidos.length, semValorFora.filter((t) => t.tipo === 'venda').length)],
+        ] as const
+      : []),
+    ['Vendas menos compras na temporada', somaDe(saldoMercado, doMercado.length, semValor.length)],
+    ['Verba inicial da temporada', dinheiro(save?.verbaInicial)],
+    ...(atual
+      ? [
+          ['Verba de salários por semana', dinheiro(save?.verbaSalarial)],
+          ['Folha do elenco por semana', dinheiro(elenco.length > semSalario ? folha : null)],
+        ] as const
+      : []),
+  ] as const
+
+  return (
+    <div className="financas">
+      <dl>
+        {numeros.map(([nome, valor]) => (
+          <div key={nome}><dt>{nome}</dt><dd>{valor}</dd></div>
+        ))}
+      </dl>
+      {save && (
+        <p className="temporada-nota">
+          A verba já desconta o que veio no save, o que foi registrado antes dele e o que o elenco dele mostra; gasto e
+          recebido contam só o resto.
+        </p>
+      )}
+      {semValor.length > 0 && (
+        <p className="aviso">
+          <span>Há compra ou venda sem valor. <a href="#/mercado/negociacoes">Informar em Negociações</a></span>
+        </p>
+      )}
+      {atual && semSalario > 0 && elenco.length > semSalario && (
+        <p className="temporada-nota">
+          Folha parcial: {semSalario === 1 ? 'um jogador está' : `${semSalario} jogadores estão`} sem salário informado.
+        </p>
+      )}
+      {lancamentos.length === 0 ? (
+        <p className="ausente">Nenhum lançamento nesta temporada.</p>
+      ) : (
+        <ul className="lancamentos">
+          {lancamentos.map((l) => (
+            <li key={l.id}>
+              <span>
+                {l.descricao ?? tipoDe(l)}
+                <small>{tipoDe(l)}, {diaEMes(l.data)}</small>
+              </span>
+              <b>{formatarDinheiro(emDinheiro(l), moeda)}</b>
+              {l.transferenciaId === null && !temporada.encerrada && (
+                <Botao
+                  tipo="discreto"
+                  onClick={() => {
+                    setFalha(null)
+                    removerLancamento(l.id).catch((e: Error) => setFalha(`O lançamento não foi apagado. ${e.message}`))
+                  }}
+                >
+                  Apagar <span className="so-leitor">{l.descricao ?? tipoDe(l)}</span>
+                </Botao>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {falha && <p className="falha" role="alert">{falha}</p>}
+      {!temporada.encerrada && <NovoLancamento temporada={temporada} hoje={save?.dataCarreira ?? temporada.inicio} moeda={moeda} />}
+    </div>
+  )
+}
+
+function NovoLancamento({ temporada, hoje, moeda }: { temporada: Temporada; hoje: string; moeda: string }) {
+  const [tipo, setTipo] = useState<keyof typeof TIPOS>('saida')
+  const [valor, setValor] = useState<number | null>(null)
+  const [descricao, setDescricao] = useState('')
+  const [data, setData] = useState(hoje)
+  const [aviso, setAviso] = useState<{ texto: string; falhou: boolean } | null>(null)
+  const fim = `${Number(temporada.inicio.slice(0, 4)) + 1}-06-30`
+
+  async function salvar(evento: FormEvent) {
+    evento.preventDefault()
+    if (!valor) return setAviso({ texto: 'Digite o valor.', falhou: true })
+    if (data < temporada.inicio || data > fim) {
+      return setAviso({ texto: 'Use uma data desta temporada.', falhou: true })
+    }
+    const outro = tipo === 'entrada' || tipo === 'saida'
+    try {
+      await salvarLancamento({
+        ...novoRegistro('jogo', 'manual'), temporadaId: temporada.id, data, transferenciaId: null,
+        tipo: outro ? 'outro' : tipo, valor: tipo === 'saida' ? -valor : valor, descricao: descricao.trim() || null,
+      })
+      setValor(null)
+      setDescricao('')
+      setAviso({ texto: 'Lançamento salvo.', falhou: false })
+    } catch (erro) {
+      setAviso({ texto: `O lançamento não foi salvo. ${(erro as Error).message}`, falhou: true })
+    }
+  }
+
+  return (
+    <details>
+      <summary>Adicionar lançamento</summary>
+      <form noValidate onSubmit={(e) => void salvar(e)} onChange={() => setAviso(null)}>
+        <p className="temporada-nota">As compras e vendas registradas em Negociações já entram sozinhas.</p>
+        <Controle rotulo="Tipo de lançamento">
+          {(id) => (
+            <select id={id} className="controle" value={tipo} onChange={(e) => setTipo(e.target.value as keyof typeof TIPOS)}>
+              {Object.entries(TIPOS).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}
+            </select>
+          )}
+        </Controle>
+        <CampoNumero dinheiro rotulo={`Valor do lançamento (${moeda})`} valor={valor} aoMudar={setValor} />
+        <Controle rotulo="Descrição">
+          {(id) => <input id={id} className="controle" autoComplete="off" maxLength={200} value={descricao} onChange={(e) => setDescricao(e.target.value)} />}
+        </Controle>
+        <Controle rotulo="Data do lançamento">
+          {(id) => <input id={id} className="controle" type="date" min={temporada.inicio} max={fim} value={data} onChange={(e) => setData(e.target.value)} />}
+        </Controle>
+        <div className="acoes"><Botao type="submit">Salvar lançamento</Botao></div>
+        <p role="status" className={aviso?.falhou ? 'falha' : undefined}>{aviso?.texto}</p>
+      </form>
+    </details>
+  )
+}

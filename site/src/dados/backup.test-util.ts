@@ -68,6 +68,7 @@ export function exemplos() {
       descartados: 0,
       incompletos: [7], jogosNaoLidos: [{ data: '2026-08-20', tipo: 'liga' }], estatisticasLidas: true, cedidos: [],
       avisos: ['Estatísticas incompletas.'],
+      verba: 1_000_000, verbaInicial: null, verbaSalarial: 19_000,
     },
     temporadas: {
       ...registro('t1'),

@@ -15,6 +15,8 @@
 .temporada-topo dl { display: flex; flex-wrap: wrap; gap: var(--e4) 40px; margin: 0; }
 .temporada-topo dt { color: var(--sobre-azul-2); font-size: 0.9375rem; }
 .temporada-topo dd { margin: 0; font: 700 2.25rem / 1.1 var(--fonte-display); font-stretch: 90%; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.temporada-parcial { margin-left: var(--e2); color: var(--sobre-azul-2); font: 400 var(--t-pequeno) var(--fonte-dados); }
+.temporada-topo .temporada-porque { flex-basis: 100%; margin-top: 0; font-size: var(--t-pequeno); }
 .temporada-falta { font: 400 1.0625rem / 2.3 var(--fonte); }
 
 .temporada-corpo {

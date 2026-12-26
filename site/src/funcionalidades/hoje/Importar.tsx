@@ -29,14 +29,21 @@ interface Aberta {
   corrigidos: Map<string, string>
 }
 
-export function Importar() {
+interface Propriedades {
+  /** Depois de gravar e de o painel fechar. */
+  aoImportar?: () => void
+}
+
+export function Importar({ aoImportar }: Propriedades = {}) {
   const { dados: ultima, erro: erroDeLeitura } = useRepo(ultimaImportacao)
   const { dados: copias } = useRepo(copiasDeAntes)
   const [situacao, setSituacao] = useState<'parado' | 'lendo' | 'gravando'>('parado')
   const [aviso, setAviso] = useState('')
+  const [alertas, setAlertas] = useState(0)
   const [erro, setErro] = useState('')
   const [aberta, setAberta] = useState<Aberta | null>(null)
   const [escolhas, setEscolhas] = useState<Escolhas>({ transferenciasAceitas: [], arquivarPosteriores: false })
+  const [importacoes, setImportacoes] = useState(0)
   const [arrastando, setArrastando] = useState(false)
   const seletor = useRef<HTMLInputElement>(null)
   // Vale na hora, antes de a tela redesenhar: dois cliques seguidos não gravam duas vezes.
@@ -47,6 +54,7 @@ export function Importar() {
     ocupado.current = true
     setSituacao(nova)
     setAviso('')
+    setAlertas(0)
     setErro('')
     try {
       await acao()
@@ -62,7 +70,9 @@ export function Importar() {
     executar('lendo', async () => {
       const previa = await prepararPrevia(await lerArquivo(arquivo))
       const jogadores = await repos.jogadores.listar()
-      setEscolhas({ transferenciasAceitas: [...previa.propostas, ...previa.propostasDaVolta].map((p) => p.id), arquivarPosteriores: false })
+      // A que pode não ser o negócio já digitado vem desmarcada.
+      const aceitas = [...previa.propostas, ...previa.propostasDaVolta].filter((p) => previa.ligacoes[p.id]?.certa !== false)
+      setEscolhas({ transferenciasAceitas: aceitas.map((p) => p.id), arquivarPosteriores: false })
       setAberta({
         previa,
         moeda: await obterMoeda(),
@@ -72,14 +82,21 @@ export function Importar() {
 
   const confirmar = ({ previa }: Aberta) =>
     executar('gravando', async () => {
-      const { copiaNaPasta, arquivou } = await aplicar(previa, escolhas)
+      const { copiaNaPasta, arquivou, alertas } = await aplicar(previa, escolhas)
       setAberta(null)
+      setImportacoes((n) => n + 1)
       setAviso(
         `Save de ${dataCurta(previa.arquivo.dados.dataCarreira)} importado.` +
           (arquivou ? ' O que veio depois foi arquivado, e a cópia de antes está pronta para baixar.' : '') +
           COPIA[copiaNaPasta],
       )
+      setAlertas(alertas)
     })
+
+  // Num efeito, para o painel já ter devolvido o foco.
+  useEffect(() => {
+    if (importacoes > 0) aoImportar?.()
+  }, [importacoes, aoImportar])
 
   function escolher(evento: ChangeEvent<HTMLInputElement>) {
     const arquivo = evento.target.files?.[0]
@@ -143,7 +160,7 @@ export function Importar() {
       <div className="importar-acoes">
         <Botao
           tipo={ultima === null ? 'principal' : 'comum'}
-          disabled={situacao !== 'parado'}
+          ocupado={situacao !== 'parado'}
           onClick={() => seletor.current?.click()}
         >
           Importar save
@@ -161,6 +178,12 @@ export function Importar() {
         <input ref={seletor} type="file" accept=".gz" aria-label="Arquivo do save" hidden onChange={escolher} />
       </div>
       <p role="status">{situacao === 'lendo' ? 'Lendo o arquivo…' : aviso}</p>
+      {alertas > 0 && (
+        <p>
+          {alertas === 1 ? 'Uma transferência registrada gerou um alerta' : `As transferências registradas geraram ${alertas} alertas`}{' '}
+          da filosofia do clube. Nada foi bloqueado. <a href="#/mercado/negociacoes">Ver os alertas</a>
+        </p>
+      )}
       {!aberta && falha}
 
       {aberta && (
@@ -169,10 +192,10 @@ export function Importar() {
           aoFechar={fechar}
           rodape={
             <>
-              <Botao tipo="principal" disabled={situacao !== 'parado'} onClick={() => void confirmar(aberta)}>
+              <Botao tipo="principal" ocupado={situacao !== 'parado'} onClick={() => void confirmar(aberta)}>
                 {situacao === 'gravando' ? 'Importando…' : 'Importar'}
               </Botao>
-              <Botao disabled={situacao !== 'parado'} onClick={fechar}>
+              <Botao ocupado={situacao !== 'parado'} onClick={fechar}>
                 Cancelar
               </Botao>
             </>

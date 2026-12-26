@@ -2,7 +2,7 @@
 import type { Acontecimento, Alerta, Jogador, Moeda, Partida, Temporada, Texto } from '../../dados/modelos'
 import { obterMoeda } from '../../dados/preferencias'
 import { emTransacao, repos } from '../../dados/repositorios'
-import { jogosEncerrados, type Jogado } from '../../dominio/mar'
+import { jogosEncerrados, jogosSemPlacar, ultimaTabela, type Jogado } from '../../dominio/mar'
 import { emOrdem, escreverPendentes, estaDesatualizado, gerarTexto, type Contexto } from '../../dominio/narrativa'
 
 export interface Entrada {
@@ -18,6 +18,8 @@ export interface DadosDaHistoria {
   faltaEscrever: boolean
   /** Os jogos da liga da temporada atual, para a linha do mar. */
   liga: Jogado[]
+  /** Jogos da liga que a tabela conta e não têm placar aqui. */
+  semPlacar: number
   partidas: Partida[]
   temporadas: Temporada[]
   alertas: Alerta[]
@@ -61,7 +63,8 @@ async function ler() {
     const comum = {
       treinador: typeof treinador?.valor === 'string' ? treinador.valor : null,
       moeda,
-      parcial: a.tipo === 'fimDeTemporada' && temporadas.some((t) => t.id === a.temporadaId && t.fimNaoImportado),
+      parcial: a.tipo === 'fimDeTemporada' &&
+        temporadas.some((t) => t.id === a.temporadaId && (t.fimNaoImportado || t.resumo?.parcial)),
     }
     const partida = a.tipo === 'resultado' ? porId.get(a.refId) : undefined
     if (!partida) return comum
@@ -78,7 +81,9 @@ async function ler() {
 }
 
 export async function carregarHistoria(): Promise<DadosDaHistoria> {
-  const { vivos, textos, partidas, temporadas, alertas, nomes, moeda, contextoDe } = await ler()
+  const [{ vivos, textos, partidas, temporadas, alertas, nomes, moeda, contextoDe }, classificacoes] = await Promise.all([
+    ler(), repos.classificacoes.listar(),
+  ])
   const porAcontecimento = new Map(textos.map((t) => [t.acontecimentoId, t]))
   const cronica = [...vivos].sort(emOrdem).reverse().flatMap((acontecimento) => {
     const texto = porAcontecimento.get(acontecimento.id)
@@ -86,10 +91,12 @@ export async function carregarHistoria(): Promise<DadosDaHistoria> {
     return [{ acontecimento, texto, desatualizado: estaDesatualizado(texto, acontecimento, contextoDe(acontecimento)) }]
   })
   const atual = [...temporadas].sort((a, b) => a.inicio.localeCompare(b.inicio)).at(-1)
+  const liga = atual ? jogosEncerrados(partidas, atual.id).filter((p) => p.tipo === 'liga') : []
   return {
     cronica,
     faltaEscrever: escreverPendentes(vivos, textos, contextoDe).length > 0,
-    liga: atual ? jogosEncerrados(partidas, atual.id).filter((p) => p.tipo === 'liga') : [],
+    liga,
+    semPlacar: atual ? jogosSemPlacar(liga, ultimaTabela(classificacoes, atual.id)) : 0,
     partidas,
     temporadas,
     alertas,

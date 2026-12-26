@@ -143,7 +143,7 @@ export function Busca(props: Propriedades) {
           </Controle>
           <Controle rotulo="Posição">
             {(id) => (
-              <select id={id} className="controle" value={filtro.posicao ?? ''} onChange={(e) => mudar({ posicao: (e.target.value || null) as Posicao | null })}>
+              <select id={id} className="controle" value={filtro.posicao ?? ''} onChange={(e) => mudar({ posicao: (e.target.value || null) as Posicao | null, encaixeMin: null })}>
                 <option value="">Todas</option>
                 {[...new Set([...POSICOES_DE_BUSCA, ...(filtro.posicao ? [filtro.posicao] : [])])].map((p) => (
                   <option key={p} value={p}>{POSICAO[p].nome}</option>
@@ -201,7 +201,11 @@ export function Busca(props: Propriedades) {
         </details>
         {filtro.encaixeMin !== null && (
           <div className="acoes">
-            <span>Só encaixe acima de {umaCasa(filtro.encaixeMin)}, como na sugestão.</span>
+            <span>
+              {filtro.encaixeMin > 0
+                ? `Só encaixe acima de ${umaCasa(filtro.encaixeMin)}`
+                : 'Só quem tem atributos para medir o encaixe'}, como na sugestão.
+            </span>
             <Botao onClick={() => mudar({ encaixeMin: null })}>Tirar encaixe mínimo</Botao>
           </div>
         )}

@@ -369,6 +369,7 @@ describe('partidas', () => {
       // Sem a sigla e com outra caixa, como se digita.
       adversario: doSave!.adversario!.replace(/^(CD|UD|SD|CF) /, '').toUpperCase(),
       data: doSave!.data, mando: doSave!.mando, golsPro: 9, golsContra: 9, cartoes, lesoes, sliderVersaoId: 'v1',
+      observacao: 'Estádio cheio',
     })
     await salvarPartidas([minha])
     const [acontecimento] = await repos.acontecimentos.listar()
@@ -381,7 +382,7 @@ describe('partidas', () => {
     expect(await repos.partidas.listar()).toHaveLength(arquivo.dados.partidas.length)
     const unida = (await repos.partidas.obter('digitada'))!
     expect(unida).toMatchObject({
-      chaveSave: doSave!.chave, golsPro: doSave!.golsPro, golsContra: doSave!.golsContra, cartoes, lesoes,
+      chaveSave: doSave!.chave, golsPro: doSave!.golsPro, golsContra: doSave!.golsContra, cartoes, lesoes, observacao: 'Estádio cheio',
       sliderVersaoId: 'v1', rascunho: false, criadoEm: minha.criadoEm,
     })
     expect(unida.atuacoes).toHaveLength(doSave!.atuacoes.length)

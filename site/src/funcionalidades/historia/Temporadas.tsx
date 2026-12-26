@@ -16,7 +16,13 @@ export function Temporadas({ temporadas, partidas }: { temporadas: Temporada[]; 
         return (
           <li key={t.id}>
             <h3 className="placar-numero">{nomeDaTemporadaEm(t.inicio)}</h3>
-            {t.fimNaoImportado && <p className="temporadas-parcial">Resumo parcial: falta o save do fim da temporada.</p>}
+            {(t.fimNaoImportado || r?.parcial) && (
+              <p className="temporadas-parcial">
+                Resumo parcial: {t.fimNaoImportado
+                  ? 'falta o save do fim da temporada.'
+                  : 'faltavam jogos ou estatísticas que o save não trouxe.'}
+              </p>
+            )}
             {r ? (
               <dl>
                 <div><dt>Posição</dt><dd>{r.posicao === null ? 'não informado' : `${r.posicao}º`}</dd></div>

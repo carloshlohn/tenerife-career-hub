@@ -22,17 +22,22 @@ export function Estatisticas({ registro, dados }: { registro: Jogador; dados: Da
   const doSave = [total, ...(amistosos ? [amistosos] : [])]
   const { playstyles, playstylesPlus } = registro.jogador
 
-  const linha = (chave: string, nome: ReactNode, n: Numeros, incompleta: boolean, classe?: string) => (
-    <tr key={chave} className={classe}>
-      <th scope="row">{nome}{incompleta && MARCA}</th>
-      <td>{n.jogos}</td>
-      <td><Valor>{n.minutos}</Valor>{n.minutos !== null && n.faltamMinutos && MARCA}</td>
-      {goleiro && <td>{n.semSofrerGol}</td>}
-      <td>{n.gols}</td>
-      <td>{n.assistencias}</td>
-      <td><Valor>{n.nota === null ? null : umaCasa(n.nota)}</Valor></td>
-    </tr>
-  )
+  const linha = (chave: string, nome: ReactNode, n: Numeros, incompleta: boolean, classe?: string) => {
+    // Zero só quando se sabe que é zero.
+    const semDado = n.jogos === 0 && incompleta
+    const contagem = (valor: number) => <Valor>{semDado ? null : valor}</Valor>
+    return (
+      <tr key={chave} className={classe}>
+        <th scope="row">{nome}{incompleta && MARCA}</th>
+        <td>{contagem(n.jogos)}</td>
+        <td><Valor>{semDado ? null : n.minutos}</Valor>{n.minutos !== null && n.faltamMinutos && MARCA}</td>
+        {goleiro && <td>{contagem(n.semSofrerGol)}</td>}
+        <td>{contagem(n.gols)}</td>
+        <td>{contagem(n.assistencias)}</td>
+        <td><Valor>{n.nota === null ? null : umaCasa(n.nota)}</Valor></td>
+      </tr>
+    )
+  }
 
   return (
     <section aria-labelledby="estatisticas">

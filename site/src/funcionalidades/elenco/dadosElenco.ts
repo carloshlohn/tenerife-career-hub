@@ -62,13 +62,25 @@ export function nomeCurto(j: DadosJogador): string {
   return partes.slice((partes.at(-1)?.length ?? 0) <= 3 ? -2 : -1).join(' ')
 }
 
-/** Nomes curtos por `jogadorId`. Quando dois se repetem no elenco, os dois ganham a inicial: "V. Moreno". */
+/**
+ * Nomes curtos por `jogadorId`. Quem repete ganha a inicial ("T. Brumal"), depois o nome inteiro e, se ainda
+ * assim for igual, um número.
+ */
 export function nomesCurtos(elenco: DadosJogador[]): Map<number, string> {
-  const curtos = elenco.map(nomeCurto)
+  let nomes = elenco.map(nomeCurto)
+  const repetido = (nome: string) => nomes.indexOf(nome) !== nomes.lastIndexOf(nome)
+  const desfazer = (outro: (j: DadosJogador, nome: string) => string) => {
+    nomes = nomes.map((nome, i) => (repetido(nome) ? outro(elenco[i]!, nome) : nome))
+  }
+  desfazer((j, curto) => (j.nome !== null && j.nome.trim() !== curto ? `${j.nome.trim()[0]}. ${curto}` : curto))
+  desfazer((j, nome) => j.nome?.trim() ?? nome)
+  const iguais = nomes.filter(repetido)
+  const vistos: string[] = []
   return new Map(elenco.map((j, i) => {
-    const curto = curtos[i]!
-    const temPrenome = j.nome !== null && j.nome.trim() !== curto
-    return [j.id, temPrenome && curtos.indexOf(curto) !== curtos.lastIndexOf(curto) ? `${j.nome!.trim()[0]}. ${curto}` : curto]
+    const nome = nomes[i]!
+    if (!iguais.includes(nome)) return [j.id, nome]
+    vistos.push(nome)
+    return [j.id, `${nome} ${vistos.filter((v) => v === nome).length}`]
   }))
 }
 

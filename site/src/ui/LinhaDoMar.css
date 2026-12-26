@@ -10,6 +10,18 @@
 .mar-traco { stroke: var(--sobre-azul); stroke-width: 2px; }
 .mar-traco-baixo { stroke: var(--destaque); }
 
+/* Disputado, mas sem placar: nem crista, nem vale, nem traço. */
+.mar-sem-placar { fill: var(--espuma); stroke: var(--destaque); stroke-width: 2px; }
+.mar-legenda {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  margin-top: -4px;
+  padding: 0 max(var(--margem), (100% - var(--largura)) / 2 + var(--margem)) var(--e3);
+  color: var(--secundario);
+  font-size: var(--t-pequeno);
+}
+
 .mar li { position: absolute; height: 36px; transform: translate(-50%, -50%); }
 .mar-jogo {
   display: grid;

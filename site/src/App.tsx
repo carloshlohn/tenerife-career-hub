@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAtalhoR } from './estrutura/atalhoR'
 import { useAtalhos } from './estrutura/atalhos'
 import { Busca } from './estrutura/Busca'
 import { Registrar, type TipoRegistro } from './estrutura/Registrar'
@@ -14,6 +15,7 @@ import { Botao } from './ui/Botao'
 
 export function App() {
   const { area } = useRota()
+  const atalhoR = useAtalhoR()
   const [aberto, setAberto] = useState<'registrar' | 'busca' | null>(null)
   const [tipo, setTipo] = useState<TipoRegistro | null>(null)
   const registrar = useCallback((novo: TipoRegistro | null) => {
@@ -54,7 +56,7 @@ export function App() {
           <Botao onClick={buscar} aria-keyshortcuts="Control+K" title="Atalho: Ctrl+K">
             Buscar
           </Botao>
-          <Botao tipo="principal" onClick={escolherRegistro} aria-keyshortcuts="R" title="Atalho: R">
+          <Botao tipo="principal" onClick={escolherRegistro} aria-keyshortcuts={atalhoR ? 'R' : undefined} title={atalhoR ? 'Atalho: R' : undefined}>
             Registrar
           </Botao>
         </div>

@@ -54,7 +54,11 @@ function useAcao() {
   const [ocupado, setOcupado] = useState(false)
   const [aviso, setAviso] = useState('')
   const [erro, setErro] = useState('')
+  // Vale na hora, antes de a tela redesenhar.
+  const emCurso = useRef(false)
   async function executar(acao: () => Promise<unknown>, feito = '') {
+    if (emCurso.current) return
+    emCurso.current = true
     setOcupado(true)
     setAviso('')
     setErro('')
@@ -65,6 +69,7 @@ function useAcao() {
       // Fechar a janela de escolher pasta não é um erro.
       if (!(falha instanceof DOMException && falha.name === 'AbortError')) setErro(mensagemDe(falha))
     } finally {
+      emCurso.current = false
       setOcupado(false)
     }
   }
@@ -79,7 +84,7 @@ export function LembreteBackup({ children }: { children: ReactNode }) {
   return (
     <div className="vazio">
       <p>Você registrou {dados.jogosDesde} jogos desde o último backup. Baixe uma cópia para não perdê-los.</p>
-      <Botao disabled={ocupado} onClick={() => executar(baixarCopia)}>
+      <Botao ocupado={ocupado} onClick={() => executar(baixarCopia)}>
         Baixar cópia agora
       </Botao>
       {erro && (
@@ -179,25 +184,25 @@ export function Backup() {
       </ul>
 
       <div className="backup-acoes">
-        <Botao disabled={ocupado} onClick={() => executar(baixarCopia, 'Cópia baixada.')}>
+        <Botao ocupado={ocupado} onClick={() => executar(baixarCopia, 'Cópia baixada.')}>
           Baixar cópia
         </Botao>
-        <Botao disabled={ocupado} onClick={() => seletor.current?.click()}>
+        <Botao ocupado={ocupado} onClick={() => seletor.current?.click()}>
           Restaurar backup
         </Botao>
         <input ref={seletor} type="file" accept=".json" aria-label="Arquivo de backup" hidden onChange={conferir} />
         {gravaEmPasta() && temPasta && (
-          <Botao disabled={ocupado} onClick={() => executar(salvarNaPasta, 'Cópia gravada na pasta.')}>
+          <Botao ocupado={ocupado} onClick={() => executar(salvarNaPasta, 'Cópia gravada na pasta.')}>
             Salvar cópia na pasta
           </Botao>
         )}
         {gravaEmPasta() && (
-          <Botao disabled={ocupado} onClick={() => executar(vincularArquivo, 'Cópia gravada na pasta.')}>
+          <Botao ocupado={ocupado} onClick={() => executar(vincularArquivo, 'Cópia gravada na pasta.')}>
             {temPasta ? 'Trocar pasta' : 'Escolher pasta para cópias'}
           </Botao>
         )}
         {situacao?.copiasDeSeguranca.map((em) => (
-          <Botao key={em} disabled={ocupado} onClick={() => executar(() => baixarDeAntes(em))}>
+          <Botao key={em} ocupado={ocupado} onClick={() => executar(() => baixarDeAntes(em))}>
             Baixar dados de antes de {comSegundos(em)}
           </Botao>
         ))}
@@ -234,10 +239,10 @@ export function Backup() {
           aoFechar={() => setEscolhido(null)}
           rodape={
             <>
-              <Botao disabled={ocupado} onClick={() => executar(baixarCopia)}>
+              <Botao ocupado={ocupado} onClick={() => executar(baixarCopia)}>
                 Baixar os dados atuais
               </Botao>
-              <Botao tipo="principal" disabled={ocupado} onClick={() => substituir(escolhido)}>
+              <Botao tipo="principal" ocupado={ocupado} onClick={() => substituir(escolhido)}>
                 Substituir os dados
               </Botao>
             </>

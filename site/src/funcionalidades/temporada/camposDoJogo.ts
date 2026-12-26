@@ -3,11 +3,11 @@ import { z } from 'zod'
 import { FORMACOES, novoRegistro, type Partida } from '../../dados/modelos'
 import type { PartidaDigitada } from '../../dados/temporadas'
 import { repos } from '../../dados/repositorios'
-import { jogosEncerrados, porData } from '../../dominio/mar'
-import { PRIMEIRA_TEMPORADA, ultimaEscalacao } from '../../dominio/temporada'
+import { SEM_NOME } from '../../dominio/adversario'
+import { emOrdemDeJogo, jaJogada, jogosEncerrados } from '../../dominio/mar'
+import { PRIMEIRA_TEMPORADA, TENERIFE, ultimaEscalacao } from '../../dominio/temporada'
 import type { DadosDaTemporada } from './dadosTemporada'
 
-export const SEM_NOME = 'Adversário sem nome'
 export const MAXIMO_DE_GOLS = 30
 
 const texto = z.string().max(5000)
@@ -30,7 +30,7 @@ export type Competicao = Pick<Partida, 'competicao' | 'tipo'>
 /** As competições já usadas, da mais recente à mais antiga, e as que faltam para haver uma de cada tipo. */
 export function competicoesConhecidas(partidas: Partida[]): Competicao[] {
   const vistas = new Map<string, Competicao>()
-  for (const { competicao, tipo } of [...partidas].sort(porData).reverse()) {
+  for (const { competicao, tipo } of emOrdemDeJogo(partidas).reverse()) {
     if (competicao) vistas.set(`${tipo}|${competicao}`, { competicao, tipo })
   }
   for (const tipo of ['liga', 'copa', 'amistoso'] as const) {
@@ -41,8 +41,9 @@ export function competicoesConhecidas(partidas: Partida[]): Competicao[] {
 
 /** Adversários para sugerir: o do último jogo primeiro, depois os da tabela. */
 export function adversariosConhecidos(dados: DadosDaTemporada): string[] {
-  const dosJogos = [...dados.partidas].sort(porData).reverse().map((p) => p.adversario)
-  const daTabela = dados.classificacoes.at(-1)?.linhas.flatMap((l) => (l.clubeId === 260 ? [] : (l.clube ?? []))) ?? []
+  const dosJogos = emOrdemDeJogo(dados.partidas).reverse().map((p) => p.adversario)
+  const maisNova = [...dados.classificacoes].sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm.localeCompare(b.criadoEm)).at(-1)
+  const daTabela = maisNova?.linhas.flatMap((l) => (l.clubeId === TENERIFE ? [] : (l.clube ?? []))) ?? []
   return [...new Set([...dosJogos, ...daTabela])].filter((nome) => nome && nome !== SEM_NOME)
 }
 
@@ -77,19 +78,41 @@ export function camposDe(partida: Partida | null, dados: DadosDaTemporada): Camp
   }
 }
 
-/** O que já foi digitado sobre um jogo que se descobriu guardado passa para ele, sem apagar o que ele tem. */
-export function levarPara(existente: Partida, digitado: Campos, dados: DadosDaTemporada): Campos {
-  const base = camposDe(existente, dados)
-  const doSave = existente.chaveSave !== null
+/** Num jogo do save, o que o save traz vale sempre: um rascunho pode ser de antes da importação. */
+export function comOSave(campos: Campos, partida: Partida | null): Campos {
+  if (partida?.chaveSave == null) return campos
+  return {
+    ...campos,
+    adversario: partida.adversario === SEM_NOME ? campos.adversario : partida.adversario,
+    mando: partida.mando, competicao: partida.competicao, tipo: partida.tipo, outra: false, data: comoTexto(partida.data),
+    rodada: comoTexto(partida.rodada), golsPro: comoTexto(partida.golsPro), golsContra: comoTexto(partida.golsContra), posicao: '',
+    gols: partida.atuacoes.length > 0 ? [] : campos.gols,
+  }
+}
+
+/**
+ * O que já foi digitado sobre um jogo que se descobriu guardado passa para ele, sem apagar o que ele tem.
+ * `base`: os campos do jogo guardado, com o rascunho dele, se houver.
+ */
+export function levarPara(existente: Partida, base: Campos, digitado: Campos, dados: DadosDaTemporada): Campos {
+  const semRepetir = <T,>(dele: T[], novos: T[]) =>
+    [...dele, ...novos.filter((n) => !dele.some((d) => JSON.stringify(d) === JSON.stringify(n)))]
+  // A escalação vem sugerida: só conta como digitada se foi mudada.
+  const mudouEscalacao = JSON.stringify(digitado.escalacao) !== JSON.stringify(camposDe(null, dados).escalacao)
+  const semPlacar = existente.chaveSave === null && !jaJogada(existente)
+  // O placar inteiro recém-digitado vence o rascunho; um pela metade só entra se o jogo não tinha nenhum.
+  const levaPlacar = (digitado.golsPro !== '' && digitado.golsContra !== '') || (base.golsPro === '' && base.golsContra === '')
   return {
     ...base,
-    observacao: base.observacao || digitado.observacao,
-    cartoes: base.cartoes.length > 0 ? base.cartoes : digitado.cartoes,
-    lesoes: base.lesoes.length > 0 ? base.lesoes : digitado.lesoes,
-    ...(doSave || base.golsPro !== '' ? {} : {
-      golsPro: digitado.golsPro, golsContra: digitado.golsContra, gols: digitado.gols, escalacao: digitado.escalacao,
-      data: base.data || digitado.data, rodada: base.rodada || digitado.rodada, posicao: digitado.posicao,
-    }),
+    observacao: [...new Set([base.observacao.trim(), digitado.observacao.trim()])].filter(Boolean).join('\n'),
+    cartoes: semRepetir(base.cartoes, digitado.cartoes),
+    lesoes: semRepetir(base.lesoes, digitado.lesoes),
+    gols: base.gols.length > 0 || existente.atuacoes.length > 0 ? base.gols : digitado.gols,
+    escalacao: existente.escalacao === null && mudouEscalacao ? digitado.escalacao : base.escalacao,
+    ...(semPlacar ? {
+      ...(levaPlacar ? { golsPro: digitado.golsPro, golsContra: digitado.golsContra } : {}),
+      data: base.data || digitado.data, rodada: base.rodada || digitado.rodada, posicao: digitado.posicao || base.posicao,
+    } : {}),
   }
 }
 
@@ -101,8 +124,9 @@ export const quantosGols = (valor: string) => Math.min(MAXIMO_DE_GOLS, inteiro(v
  * `chaveDe` diz quem é o dono do ID.
  */
 export function paraPartida(
-  campos: Campos, original: Partida | null, exigirPlacar: boolean, chaveDe: (id: number) => string | undefined,
+  digitados: Campos, original: Partida | null, exigirPlacar: boolean, chaveDe: (id: number) => string | undefined,
 ): { partida: PartidaDigitada; posicao: number | null } | { erros: Erros } {
+  const campos = comOSave(digitados, original)
   const erros: Erros = {}
   const doSave = original?.chaveSave != null
   const numero = (nome: string, valor: string, minimo: number, maximo: number): number | null => {

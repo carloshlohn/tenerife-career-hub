@@ -32,6 +32,14 @@ test('grava o número da camisa do elenco, o atualiza e deixa null quem não tem
   expect((await guardado(dono))!.numero).toBe(99)
 })
 
+test('os números de camisa entram mesmo quando o save veio sem estatísticas', async () => {
+  const dados = await importar('2026-10-15', (r) => {
+    Object.assign(r, { estatisticasLidas: false, partidas: [], classificacao: [] })
+  })
+  const [primeiro] = dados.elencoIds as [number]
+  expect((await guardado(primeiro))!.numero).toBe(dados.numeros.find((n) => n.id === primeiro)!.numero)
+})
+
 test('a importação guarda os jogos não lidos e se as estatísticas foram lidas', async () => {
   const jogosNaoLidos = [{ data: '2026-09-01', tipo: 'liga' as const }]
   await importar('2026-10-15', (r) => {
@@ -69,4 +77,17 @@ test('ao voltar o save, quem estava emprestado e já voltou não é proposto com
   const previa = await prepararPrevia(await salvarNaData('2026-09-01'))
   expect(previa.saveAntigo).toBe(true)
   expect(previa.propostasDaVolta.filter((p) => p.jogadorId === id)).toEqual([])
+})
+
+test('sem estatísticas, a camisa que o save deu a outro não fica repetida', async () => {
+  const primeiro = await importar('2026-10-15')
+  const [antigo, novo] = primeiro.elencoIds as [number, number]
+  const numero = (await guardado(antigo))!.numero!
+  await importar('2026-11-15', (r) => {
+    Object.assign(r, { estatisticasLidas: false, partidas: [], classificacao: [], numeros: [{ id: novo, numero }] })
+  })
+  expect((await guardado(novo))!.numero).toBe(numero)
+  expect((await guardado(antigo))!.numero).toBeNull()
+  const usados = (await repos.jogadores.listar()).filter((j) => j.noElenco).flatMap((j) => j.numero ?? [])
+  expect(new Set(usados).size).toBe(usados.length)
 })

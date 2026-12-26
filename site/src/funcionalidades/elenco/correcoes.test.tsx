@@ -68,6 +68,21 @@ test('na página do jogador, cada competição e os minutos incompletos levam "p
   expect(within(digitada!).getAllByRole('rowheader').map((c) => c.textContent)).toEqual(['Copa do Rei', 'Total oficial', 'Amistosos'])
 })
 
+test('na página do jogador, sem jogo oficial lido e com totais parciais, o total não é zero', async () => {
+  const elenco = await gravarCarreira()
+  const j = elenco.find((e) => e.posicoes[0] === 'CM')!
+  await db.table('partidas').clear()
+  const atuacao = { jogadorId: j.id, jogadorChave: CHAVE(j), minutos: 45, gols: 1, assistencias: 0, nota: null, notaExata: false, semSofrerGol: false, posicao: null }
+  await repos.partidas.salvar(partida({ chaveSave: 'a1', tipo: 'amistoso', competicao: 'Torneio', atuacoes: [atuacao] }))
+  const importacao = (await repos.importacoes.listar())[0]!
+  await repos.importacoes.salvar({ ...importacao, jogosNaoLidos: [{ data: '2026-10-14', tipo: 'liga' }] } as typeof importacao)
+  abrir(`#/elenco/${j.id}`)
+  const [doSave] = within(await screen.findByRole('region', { name: 'Estatísticas' })).getAllByRole('table')
+  const celulas = within(within(doSave!).getByRole('row', { name: /^Total oficial parcial/ })).getAllByRole('cell')
+  for (const celula of celulas) expect(celula).toHaveTextContent(/^não informado$/)
+  expect(within(within(doSave!).getByRole('row', { name: /^Amistosos/ })).getAllByRole('cell')[0]).toHaveTextContent('1')
+})
+
 test('gráfico: sem valor na última data, o antigo não aparece como atual nem é ligado à borda', () => {
   const pontos = (valores: (number | null)[]) => valores.map((valor, i) => ({ data: `2026-0${i + 7}-01`, valor }))
   const { container } = render(
@@ -83,9 +98,15 @@ test('gráfico: sem valor na última data, o antigo não aparece como atual nem 
 })
 
 test('nomes curtos repetidos ganham a inicial', () => {
-  const nomes = ['Víctor Moreno', 'Jorge Moreno', 'Enric Gallego', 'Moreno', null]
+  const nomes = ['Teo Brumal', 'Ivo Brumal', 'Nuno Salitre', 'Brumal', null]
   expect([...nomesCurtos(nomes.map((nome, i) => jogador(i + 1, { nome }))).values()])
-    .toEqual(['V. Moreno', 'J. Moreno', 'Gallego', 'Moreno', 'Jogador 5'])
+    .toEqual(['T. Brumal', 'I. Brumal', 'Salitre', 'Brumal', 'Jogador 5'])
+})
+
+test('mesma inicial e mesmo sobrenome continuam distinguíveis, até com o nome inteiro igual', () => {
+  const nomes = ['Teo Brumal', 'Tito Brumal', 'Ivo Brumal', 'Nuno Salitre', 'Nuno Salitre', 'Lava', 'Lava']
+  expect([...nomesCurtos(nomes.map((nome, i) => jogador(i + 1, { nome }))).values()])
+    .toEqual(['Teo Brumal', 'Tito Brumal', 'I. Brumal', 'Nuno Salitre 1', 'Nuno Salitre 2', 'Lava 1', 'Lava 2'])
 })
 
 test('o foco segue a ação quando o botão usado some', async () => {

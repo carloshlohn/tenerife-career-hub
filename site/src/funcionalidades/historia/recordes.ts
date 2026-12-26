@@ -1,6 +1,6 @@
 // Recordes calculados só do que está registrado, em jogos oficiais.
 import type { Partida } from '../../dados/modelos'
-import { jaJogada, porData, resultadoDe, type Jogado } from '../../dominio/mar'
+import { emOrdemDeJogo, jaJogada, resultadoDe, type Jogado } from '../../dominio/mar'
 import { golsPorJogador } from './dadosHistoria'
 
 export interface Recordes {
@@ -19,14 +19,13 @@ export interface Recordes {
 
 export function calcularRecordes(partidas: Partida[]): Recordes {
   const vistas = new Set<string>()
-  const oficiais = partidas
-    .filter(jaJogada)
-    .filter((p) => {
+  const oficiais = emOrdemDeJogo(
+    partidas.filter(jaJogada).filter((p) => {
       if (p.tipo === 'amistoso' || (p.chaveSave !== null && vistas.has(p.chaveSave))) return false
       if (p.chaveSave !== null) vistas.add(p.chaveSave)
       return true
-    })
-    .sort(porData)
+    }),
+  )
 
   const saldo = (p: Jogado) => p.golsPro - p.golsContra
   let maiorVitoria: Jogado | null = null

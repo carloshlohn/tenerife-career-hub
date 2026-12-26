@@ -3,4 +3,4 @@
 .backup-acoes { display: flex; flex-wrap: wrap; gap: var(--e2); }
 .backup-nota { color: var(--secundario); font-size: var(--t-pequeno); }
 .backup [role='status']:empty { display: none; }
-.backup-erro { color: var(--alerta); }
+.backup-erro { color: var(--erro); }

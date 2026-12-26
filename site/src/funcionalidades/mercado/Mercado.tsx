@@ -11,6 +11,7 @@ import { useMercado, type DadosDoMercado } from './dadosMercado'
 import { Ficha } from './Ficha'
 import { Melhores, type Alvo } from './Melhores'
 import './mercado.css'
+import { Negociacoes } from './Negociacoes'
 import { Observados } from './Observados'
 import { Controle } from './partes'
 
@@ -18,12 +19,33 @@ const RESUMO = 'Os melhores nomes para o que falta no time, com o motivo de cada
 
 const encaixeOuNulo = (texto: string | null) => (texto !== null && /^\d{1,3}(\.\d+)?$/.test(texto) ? Number(texto) : null)
 
+/** `observados` é quantos há na lista. */
+function Abas({ atual, observados }: { atual: string; observados: number }) {
+  const abas = [
+    { chave: 'melhores', nome: 'Melhores para o time', endereco: '#/mercado' },
+    { chave: 'busca', nome: 'Buscar', endereco: '#/mercado/busca' },
+    { chave: 'observados', nome: observados > 0 ? `Observados (${observados})` : 'Observados', endereco: '#/mercado/observados' },
+    { chave: 'negociacoes', nome: 'Negociações', endereco: '#/mercado/negociacoes' },
+  ]
+  return (
+    <nav className="mercado-abas" aria-label="Mercado">
+      {abas.map((a) => (
+        <a key={a.chave} href={a.endereco} aria-current={a.chave === atual ? 'page' : undefined}>{a.nome}</a>
+      ))}
+    </nav>
+  )
+}
+
 export function Mercado() {
   const { dados, erro } = useMercado()
+  const { resto } = useRota()
   if (dados && dados.base.length > 0) return <Telas dados={dados} />
+  // Registrar e ver negócios não depende do save.
+  const negociando = resto[0] === 'negociacoes'
   return (
     <Pagina titulo="Mercado" resumo={RESUMO}>
-      {erro ? (
+      <Abas atual={negociando ? 'negociacoes' : 'melhores'} observados={dados?.observados.size ?? 0} />
+      {negociando ? <Negociacoes /> : erro ? (
         <p role="alert">Não deu para abrir os dados do mercado. {erro.message}</p>
       ) : (
         <Vazio acao={<BotaoLink tipo="principal" href="#/hoje">Importar o save</BotaoLink>}>
@@ -34,11 +56,11 @@ export function Mercado() {
   )
 }
 
-const VISTAS = ['busca', 'observados', 'comparar', 'jogador'] as const
+const VISTAS = ['busca', 'observados', 'negociacoes', 'comparar', 'jogador'] as const
 const numeroOuNulo = (texto: string | null) => (texto !== null && /^\d+$/.test(texto) ? Number(texto) : null)
 
 function Telas({ dados }: { dados: DadosDoMercado }) {
-  const { elenco, ctx, verba, verbaSemanal, moeda, porId, observados, jogadorObservado } = dados
+  const { elenco, ctx, verba, verbaSalarial, moeda, porId, observados, jogadorObservado } = dados
   const { resto, parametros } = useRota()
   const consulta = parametros.toString()
   const vista = VISTAS.find((v) => v === resto[0]) ?? (parametros.has('posicao') ? 'busca' : 'melhores')
@@ -65,11 +87,11 @@ function Telas({ dados }: { dados: DadosDoMercado }) {
 
   const salarioDeQuemSai = elenco.find((j) => j.id === quemSai)?.salario ?? null
   const tetos = useMemo(
-    () => alcanceDo(elenco, ctx.hoje, verbaSemanal, salarioDeQuemSai),
-    [elenco, ctx.hoje, verbaSemanal, salarioDeQuemSai],
+    () => alcanceDo(elenco, ctx.hoje, verbaSalarial, salarioDeQuemSai),
+    [elenco, ctx.hoje, verbaSalarial, salarioDeQuemSai],
   )
   // Só faz diferença escolher quem sai quando a verba, e não o maior salário do elenco, é o que limita.
-  const verbaLimita = verbaSemanal !== null && elenco.some((j) => j.salario !== null && j.salario > verbaSemanal)
+  const verbaLimita = verbaSalarial !== null && elenco.some((j) => j.salario !== null && j.salario > verbaSalarial)
   const alcance = soAlcance ? tetos : null
 
   const marcar = useCallback((id: number) => {
@@ -98,21 +120,12 @@ function Telas({ dados }: { dados: DadosDoMercado }) {
     if (window.location.hash.startsWith('#/mercado/jogador')) window.location.hash = '#/mercado'
   }, [])
 
-  const comAlcance = vista !== 'observados' && vista !== 'comparar'
-  const abas = [
-    { chave: 'melhores', nome: 'Melhores para o time', endereco: '#/mercado' },
-    { chave: 'busca', nome: 'Buscar', endereco: '#/mercado/busca' },
-    { chave: 'observados', nome: observados.size > 0 ? `Observados (${observados.size})` : 'Observados', endereco: '#/mercado/observados' },
-  ]
+  const comAlcance = vista === 'melhores' || vista === 'busca' || vista === 'jogador'
   const atual = vista === 'comparar' ? 'busca' : vista === 'jogador' ? 'melhores' : vista
 
   return (
     <Pagina titulo="Mercado" resumo={RESUMO}>
-      <nav className="mercado-abas" aria-label="Mercado">
-        {abas.map((a) => (
-          <a key={a.chave} href={a.endereco} aria-current={a.chave === atual ? 'page' : undefined}>{a.nome}</a>
-        ))}
-      </nav>
+      <Abas atual={atual} observados={observados.size} />
       <div ref={secao} tabIndex={-1}>
         {comAlcance && (
           <section className="mercado-alcance" aria-label="Alcance do clube">
@@ -180,6 +193,7 @@ function Telas({ dados }: { dados: DadosDoMercado }) {
           />
         )}
         {vista === 'observados' && <Observados dados={dados} aoAbrir={setAberto} />}
+        {vista === 'negociacoes' && <Negociacoes />}
       </div>
       {alvo && jogadorAberto && (
         <Ficha key={alvo.id} dados={dados} jogador={jogadorAberto} alvo={alvo} aoFechar={fechar} />

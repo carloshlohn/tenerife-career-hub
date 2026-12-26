@@ -50,10 +50,10 @@ describe('gerarTexto', () => {
   })
 
   it('cita só os autores conhecidos e marca amistoso, copa e clássico', () => {
-    const autores = [{ nome: 'Prado', gols: 2 }, { nome: 'Moreno', gols: 1 }]
+    const autores = [{ nome: 'Prado', gols: 2 }, { nome: 'Brumal', gols: 1 }]
     const t = gerarTexto(jogo(3, 0), [], { autores })!
     expect(t.texto).toContain('Prado (2)')
-    expect(t.texto).toContain('Moreno')
+    expect(t.texto).toContain('Brumal')
     limpo(t.texto)
     expect(gerarTexto(jogo(1, 0), [], {})!.texto).not.toContain('Gol')
     expect(gerarTexto(jogo(1, 0, { tipo: 'amistoso' }), [], { autores: [{ nome: 'Prado', gols: 1 }] })!.texto).toMatch(/^Em amistoso, /)

@@ -5,7 +5,7 @@ import type { Moeda, Partida, Transferencia } from '../../dados/modelos'
 import { nomeDaTemporadaEm } from '../../dominio/calendario'
 import { POSICAO } from '../../dominio/formacoes'
 import {
-  nomeDoJogador, type Escolhas, type MotivoMovimento, type Movimento, type Mudanca, type Previa as Dados,
+  ligacoesValendo, nomeDoJogador, type Escolhas, type Ligacao, type MotivoMovimento, type Movimento, type Mudanca, type Previa as Dados,
 } from '../../importadores/comparar'
 import { formatarDinheiro } from '../../ui/dinheiro'
 import { NAO_INFORMADO } from '../../ui/Valor'
@@ -96,19 +96,27 @@ const Jogo = ({ p, nota }: { p: Partida; nota?: string }) => (
 
 interface PropriedadesProposta {
   proposta: Transferencia
+  ligacao?: Ligacao
   marcada: boolean
   aoMarcar: (marcada: boolean) => void
 }
 
-function Proposta({ proposta: p, marcada, aoMarcar }: PropriedadesProposta) {
+function Proposta({ proposta: p, ligacao, marcada, aoMarcar }: PropriedadesProposta) {
+  const negocio = `${NEGOCIOS[p.tipo]}${p.clube ? ` (${p.sentido === 'entrada' ? 'de' : 'para'} ${p.clube})` : ''}`
   return (
-    <label>
-      <input type="checkbox" checked={marcada} onChange={(e) => aoMarcar(e.target.checked)} />
-      <span>
-        Registrar {NEGOCIOS[p.tipo]}
-        {p.clube && ` (${p.sentido === 'entrada' ? 'de' : 'para'} ${p.clube})`}
-      </span>
-    </label>
+    <>
+      <label>
+        <input type="checkbox" checked={marcada} onChange={(e) => aoMarcar(e.target.checked)} />
+        <span>
+          {ligacao ? `Completar o seu registro de ${ligacao.nome}: ${negocio}` : `Registrar ${negocio}`}
+        </span>
+      </label>
+      {ligacao && !ligacao.certa && (
+        <small>
+          Pode ser outro jogador. Marque só se for o mesmo negócio; se não for, registre este em Mercado, Negociações.
+        </small>
+      )}
+    </>
   )
 }
 
@@ -180,9 +188,13 @@ export function Previa({ previa, escolhas, aoMudar, moeda, corrigidos }: Proprie
     .map(([id, mudancas]) => ({ id, texto: descrever(mudancas, moeda) }))
     .filter((m) => m.texto !== '')
 
+  const ligacoes = ligacoesValendo(
+    [...previa.propostas, ...previa.propostasDaVolta], previa.ligacoes, new Set(escolhas.transferenciasAceitas),
+  )
   const marcacao = (p: Transferencia) => (
     <Proposta
       proposta={p}
+      ligacao={ligacoes[p.id]}
       marcada={escolhas.transferenciasAceitas.includes(p.id)}
       aoMarcar={(marcada) => {
         const outras = escolhas.transferenciasAceitas.filter((id) => id !== p.id)

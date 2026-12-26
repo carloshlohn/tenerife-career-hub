@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { atalhoRLigado } from './atalhoR'
 
 const EDITAVEL = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 
@@ -9,7 +10,7 @@ export function useAtalhos({ registrar, buscar }: { registrar: () => void; busca
       const tecla = evento.key.toLowerCase()
       const comando = evento.ctrlKey || evento.metaKey
       const busca = tecla === 'k' && comando && !evento.altKey && !evento.shiftKey
-      const registro = tecla === 'r' && !comando && !evento.altKey
+      const registro = tecla === 'r' && !comando && !evento.altKey && atalhoRLigado()
       if (!busca && !registro) return
       if (registro && evento.target instanceof Element && evento.target.closest(EDITAVEL)) return
       // Sem isto, o Chrome leva Ctrl+K para a barra de endereço.

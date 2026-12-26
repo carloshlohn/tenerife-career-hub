@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { FORMACOES as NOMES_DAS_FORMACOES, type Formacao, type Partida } from '../../dados/modelos'
 import { emTransacao } from '../../dados/repositorios'
-import { desfazerRegistro, ErroJogoRepetido, registrarJogo, type Desfazer } from '../../dados/temporadas'
+import { desfazerRegistro, ErroJogoRepetido, ErroOutraTemporada, registrarJogo, type Desfazer } from '../../dados/temporadas'
+import { SEM_NOME } from '../../dominio/adversario'
 import { diaEMes } from '../../dominio/datas'
 import { escalar, nomeDaVaga, preencherVagas } from '../../dominio/escalacao'
 import { FORMACOES } from '../../dominio/formacoes'
@@ -13,8 +14,8 @@ import { Rotulo } from '../../ui/Rotulo'
 import { dadosDe } from '../elenco/dadosElenco'
 import '../elenco/elenco.css'
 import {
-  adversariosConhecidos, apagarRascunho, camposDe, competicoesConhecidas, guardarRascunho, lerRascunho, levarPara,
-  paraPartida, quantosGols, SEM_NOME, type Campos, type Erros,
+  adversariosConhecidos, apagarRascunho, camposDe, comOSave, competicoesConhecidas, guardarRascunho, lerRascunho, levarPara,
+  paraPartida, quantosGols, type Campos, type Erros,
 } from './camposDoJogo'
 import { carregarTemporada, type DadosDaTemporada } from './dadosTemporada'
 import './temporada.css'
@@ -40,14 +41,26 @@ const mensagem = (erro: unknown) => (erro instanceof Error ? erro.message : 'Rec
 const ondeEQuando = (p: Partida) => `${p.mando === 'casa' ? 'em casa' : 'fora'}${p.data ? `, ${diaEMes(p.data)}` : ''}`
 const placarDe = (p: Partida) => (jaJogada(p) ? `Tenerife ${p.golsPro} x ${p.golsContra} ${p.adversario}` : `Tenerife x ${p.adversario}`)
 
-async function abrirJogo(escolha: string | 'novo' | undefined, levar?: Campos): Promise<Aberto> {
+/** O que se digitou no registro `de` (`null`: um jogo novo) e passa para o jogo aberto. */
+interface Levado { campos: Campos; de: string | null }
+
+async function abrirJogo(escolha: string | 'novo' | undefined, levar?: Levado): Promise<Aberto> {
   const dados = await carregarTemporada()
   let partida = dados.partidas.find((p) => p.id === escolha) ?? null
   const novo = escolha === undefined ? await lerRascunho(null) : null
   if (escolha === undefined && !novo) partida = semPlacar(dados.partidas, dados.atual.id)[0] ?? null
   const original = camposDe(partida, dados)
   const rascunho = novo ?? (await lerRascunho(partida?.id ?? null))
-  const campos = partida && levar ? levarPara(partida, levar, dados) : (rascunho ?? original)
+  let campos = comOSave(rascunho ?? original, partida)
+  if (partida && levar) {
+    campos = levarPara(partida, campos, levar.campos, dados)
+    const { id } = partida
+    // Troca o dono do rascunho antes de mostrar: fechar o painel agora não perde nada.
+    await emTransacao(async () => {
+      await guardarRascunho(id, campos)
+      await apagarRascunho(levar.de)
+    })
+  }
   return { dados, partida, campos, original, recuperado: rascunho !== null && !levar }
 }
 
@@ -59,7 +72,7 @@ export function RegistrarJogo({ partidaId, aoFechar, acao }: Propriedades) {
 
   const pedido = useRef(0)
 
-  const abrir = useCallback((escolha: string | 'novo' | undefined, levar?: Campos) => {
+  const abrir = useCallback((escolha: string | 'novo' | undefined, levar?: Levado) => {
     // Só o último pedido vale: um atrasado trocaria o formulário no meio da digitação.
     const este = ++pedido.current
     abrirJogo(escolha, levar).then(
@@ -125,7 +138,7 @@ function Salvo({ registro, aoFechar, aoDesfazer, aoContinuar }: {
 
 interface PropriedadesDoFormulario extends Aberto {
   acao?: ReactNode
-  aoAbrir: (escolha: string | 'novo' | undefined, levar?: Campos) => void
+  aoAbrir: (escolha: string | 'novo' | undefined, levar?: Levado) => void
   aoSalvar: (d: Desfazer) => void
 }
 
@@ -137,7 +150,17 @@ function Formulario({ dados, partida, campos: iniciais, original, recuperado, ac
   const [falha, setFalha] = useState<string | null>(null)
   const [mostrarRecuperado, setMostrarRecuperado] = useState(recuperado)
   const [repetidoAoSalvar, setRepetidoAoSalvar] = useState<Partida | null>(null)
+  /** A temporada que a data abriria, à espera da confirmação. */
+  const [outraTemporada, setOutraTemporada] = useState<{ nova: string; aviso: string; exigirPlacar: boolean } | null>(null)
   const [salvando, setSalvando] = useState(false)
+  // Onde pôr o foco depois de desenhar o aviso ou o erro. Um temporizador pode disparar antes do desenho.
+  const focar = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const alvo = focar.current && formulario.current?.querySelector<HTMLElement>(focar.current)
+    if (!alvo) return
+    focar.current = null
+    alvo.focus()
+  })
   const partidaId = partida?.id ?? null
   const doSave = partida?.chaveSave != null
   const semAutores = doSave && partida.atuacoes.length > 0
@@ -183,6 +206,7 @@ function Formulario({ dados, partida, campos: iniciais, original, recuperado, ac
     setCampos((atuais) => ({ ...atuais, ...mudanca }))
     setErros((atuais) => Object.fromEntries(Object.entries(atuais).filter(([n]) => !nomes.includes(n))))
     setRepetidoAoSalvar(null)
+    setOutraTemporada(null)
   }
 
   const repetido = repetidoAoSalvar ?? (doSave ? null : jogoRepetido(
@@ -190,13 +214,15 @@ function Formulario({ dados, partida, campos: iniciais, original, recuperado, ac
     dados.partidas,
   ))
 
-  async function salvar(exigirPlacar: boolean) {
+  async function salvar(exigirPlacar: boolean, confirmada = false) {
     if (salvando) return
-    const resultado = paraPartida(campos, partida, exigirPlacar, chaveDe)
+    // Um rascunho pode trazer valor de campo que não aparece mais.
+    const visiveis = { ...campos, posicao: pedePosicao ? campos.posicao : original.posicao, gols: todos.length === 0 ? [] : campos.gols }
+    const resultado = paraPartida(visiveis, partida, exigirPlacar, chaveDe)
     if ('erros' in resultado) {
+      // O campo pode estar numa parte que só abre com este desenho.
+      focar.current = '[aria-invalid="true"]'
       setErros(resultado.erros)
-      // Depois de desenhar: o campo pode estar numa parte que acabou de abrir.
-      setTimeout(() => formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       return
     }
     setSalvando(true)
@@ -204,9 +230,9 @@ function Formulario({ dados, partida, campos: iniciais, original, recuperado, ac
     // Um rascunho gravado durante o salvamento sobraria depois dele.
     pendente.current = null
     try {
-      const mudouPosicao = campos.posicao.trim() !== original.posicao
+      const mudouPosicao = !doSave && visiveis.posicao.trim() !== original.posicao
       const desfazer = await emTransacao(async () => {
-        const feito = await registrarJogo(resultado.partida, mudouPosicao ? resultado.posicao : undefined)
+        const feito = await registrarJogo(resultado.partida, mudouPosicao ? resultado.posicao : undefined, confirmada)
         await apagarRascunho(partidaId)
         return feito
       })
@@ -215,8 +241,11 @@ function Formulario({ dados, partida, campos: iniciais, original, recuperado, ac
       setSalvando(false)
       pendente.current = campos
       if (erro instanceof ErroJogoRepetido) {
+        focar.current = '.registro-repetido button'
         setRepetidoAoSalvar(erro.existente)
-        setTimeout(() => formulario.current?.querySelector<HTMLElement>('.registro-repetido button')?.focus())
+      } else if (erro instanceof ErroOutraTemporada) {
+        focar.current = '.registro-outra button'
+        setOutraTemporada({ nova: erro.nova, aviso: erro.message, exigirPlacar })
       } else setFalha(`O jogo não foi salvo. ${mensagem(erro)}`)
     }
   }
@@ -231,10 +260,16 @@ function Formulario({ dados, partida, campos: iniciais, original, recuperado, ac
     void apagarRascunho(partidaId).then(() => aoAbrir(partidaId ?? undefined))
   }
 
+  // Corrigir um jogo já disputado não é registrar outro: nada passa dele para o repetido, e o rascunho fica com ele.
+  const corrigindo = partida !== null && jaJogada(partida)
   const abrirRepetido = (existente: Partida) => {
-    const levar = campos
+    if (corrigindo) {
+      guardar()
+      aoAbrir(existente.id)
+      return
+    }
     pendente.current = null
-    void apagarRascunho(partidaId).then(() => aoAbrir(existente.id, levar))
+    aoAbrir(existente.id, { campos, de: partidaId })
   }
 
   // Campos.
@@ -382,7 +417,7 @@ function Formulario({ dados, partida, campos: iniciais, original, recuperado, ac
             Já existe este jogo{repetido.chaveSave ? ', vindo do save' : ''}: {placarDe(repetido)}, {ondeEQuando(repetido)}.
             {!campos.data && ' Se for outro, informe a data dele.'}
           </p>
-          <Botao onClick={() => abrirRepetido(repetido)}>{jaJogada(repetido) ? 'Completar esse jogo' : 'Pôr o placar nesse jogo'}</Botao>
+          <Botao onClick={() => abrirRepetido(repetido)}>{corrigindo ? 'Abrir esse jogo' : jaJogada(repetido) ? 'Completar esse jogo' : 'Pôr o placar nesse jogo'}</Botao>
         </div>
       )}
 
@@ -484,6 +519,24 @@ function Formulario({ dados, partida, campos: iniciais, original, recuperado, ac
 
       <div className="registro-pe">
         {falha && <p className="falha" role="alert">{falha}</p>}
+        {outraTemporada && (
+          <div className="aviso registro-outra" role="alert">
+            <p>{outraTemporada.aviso} Se o ano estiver errado, corrija a data.</p>
+            <div className="acoes">
+              <Botao
+                onClick={() => {
+                  setOutraTemporada(null)
+                  const data = formulario.current?.querySelector<HTMLElement>('[name="data"]')
+                  data?.closest('details')?.setAttribute('open', '')
+                  data?.focus()
+                }}
+              >
+                Corrigir a data
+              </Botao>
+              <Botao onClick={() => void salvar(outraTemporada.exigirPlacar, true)}>Começar {outraTemporada.nova} e salvar</Botao>
+            </div>
+          </div>
+        )}
         <div className="acoes">
           <Botao type="submit" tipo="principal" disabled={salvando || !!encerrada} title="Atalho: Enter ou Ctrl+Enter">Salvar jogo</Botao>
           {!doSave && !(partida && jaJogada(partida)) && (

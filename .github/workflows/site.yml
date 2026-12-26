@@ -5,10 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Só o trabalho que publica ganha permissão além de ler o repositório.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -32,13 +31,31 @@ jobs:
         working-directory: site
       - run: npm run build
         working-directory: site
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist
+  # Os fluxos num navegador. Fica à parte: precisa baixar o Chromium, e a publicação não espera por ele.
+  fluxos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+        working-directory: site
+      - run: npx playwright install --with-deps chromium
+        working-directory: site
+      - run: npm run e2e
+        working-directory: site
   publicar:
     needs: construir
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}

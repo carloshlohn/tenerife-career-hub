@@ -44,7 +44,7 @@ export function Historia({ registrar }: { registrar: () => void }) {
           <p>A memória da carreira. Os textos são ficção escrita sobre o que foi registrado.</p>
         </div>
       </header>
-      <LinhaDoMar jogos={dados?.liga ?? SEM_JOGOS} aoAbrir={setJogo} />
+      <LinhaDoMar jogos={dados?.liga ?? SEM_JOGOS} semPlacar={dados?.semPlacar} aoAbrir={setJogo} />
       <div className="pagina-corpo">
         {erro && <p className="historia-erro" role="alert">Não foi possível ler os seus dados: {erro.message}</p>}
         {falha && <p className="historia-erro" role="alert">Não foi possível guardar o texto: {falha}</p>}

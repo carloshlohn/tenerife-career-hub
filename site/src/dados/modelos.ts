@@ -87,6 +87,11 @@ export interface Importacao extends Registro {
   cedidos: string[]
   /** Frases do leitor sobre o que não pôde ser lido. */
   avisos: string[]
+  /** Verbas do clube na data do save. Null ou ausente: o save não as trouxe. */
+  verba?: number | null
+  verbaInicial?: number | null
+  /** Por semana. */
+  verbaSalarial?: number | null
 }
 
 // Temporada e jogos.
@@ -106,6 +111,8 @@ export interface ResumoTemporada {
   golsPro: number
   golsContra: number
   posicao: number | null
+  /** Faltavam jogos ao gravar: os números nunca aparecem como fechados. */
+  parcial?: boolean
 }
 
 export interface Temporada extends Registro {
@@ -200,6 +207,8 @@ export interface Transferencia extends Registro {
   temporadaId: string
   janela: 'verao' | 'inverno'
   justificativa: string | null
+  /** Nos negócios digitados: se a verba do último save, na hora do registro, já o contava. */
+  naVerbaDoSave?: boolean
 }
 
 export interface Lancamento extends Registro {

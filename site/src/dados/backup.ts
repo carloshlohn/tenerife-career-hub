@@ -90,6 +90,9 @@ const esquemas = {
     cedidos: z.array(chave),
     jogosNaoLidos: z.array(z.strictObject({ data: texto, tipo: tipoDePartida.nullable() })),
     avisos: z.array(texto),
+    verba: numero.nullable().optional(),
+    verbaInicial: numero.nullable().optional(),
+    verbaSalarial: numero.nullable().optional(),
   }),
   temporadas: de({
     inicio: texto,
@@ -104,6 +107,7 @@ const esquemas = {
         golsPro: numero,
         golsContra: numero,
         posicao: numero.nullable(),
+        parcial: z.boolean().optional(),
       })
       .nullable(),
     posicaoDigitada: numero.nullable(),
@@ -160,6 +164,7 @@ const esquemas = {
     temporadaId: chave,
     janela: z.enum(['verao', 'inverno']),
     justificativa: texto.nullable(),
+    naVerbaDoSave: z.boolean().optional(),
   }),
   lancamentos: de({
     temporadaId: chave,

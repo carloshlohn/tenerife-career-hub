@@ -106,3 +106,8 @@
   .mercado-comparar thead th, .mercado-comparar tbody th { font-family: var(--fonte-dados); font-size: 1.0625rem; hyphens: auto; }
   .mercado-comparar-encaixe td > span:first-child { font-size: 1.25rem; }
 }
+
+/* Com quatro abas, no celular elas descem em vez de sumir pela direita. */
+@media (max-width: 479.98px) {
+  .mercado-abas { flex-wrap: wrap; column-gap: var(--e4); }
+}

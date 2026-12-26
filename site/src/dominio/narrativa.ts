@@ -11,6 +11,7 @@
 //   fimDeTemporada temporada ("2026/27"), posicao, jogos, vitorias, empates, derrotas, golsPro, golsContra
 import { MOEDA_PADRAO, type Acontecimento, type Moeda, type RegraAlerta, type Texto } from '../dados/modelos'
 import { formatarDinheiro } from '../ui/dinheiro'
+import { ehClassico } from './adversario'
 import { nomeDaTemporadaEm } from './calendario'
 import { comMaiuscula } from './datas'
 import { MODELOS, type Familia } from './modelosTexto'
@@ -19,7 +20,7 @@ import { MODELOS, type Familia } from './modelosTexto'
 export interface Contexto {
   autores?: { nome: string; gols: number }[]
   treinador?: string | null
-  /** A temporada passou sem o save do fim dela (`fimNaoImportado`): os totais são parciais. */
+  /** Os totais da temporada são parciais: faltou o save do fim dela ou faltavam jogos ao encerrar. */
   parcial?: boolean
   moeda?: Moeda
 }
@@ -68,7 +69,7 @@ function planoDoResultado(dados: Acontecimento['dados'], { autores }: Contexto):
   const competicao = texto(dados.competicao)
   let antes: string | null = null
   if (dados.tipo === 'amistoso') antes = 'Em amistoso, '
-  else if (/^(?:UD )?Las Palmas$/i.test(adversario)) antes = 'No clássico, '
+  else if (ehClassico(adversario)) antes = 'No clássico, '
   else if (dados.tipo === 'copa' && competicao) {
     antes = /^(super)?(copa|ta[cç]a)/i.test(competicao) ? `Pela ${competicao}, ` : `Em jogo de ${competicao}, `
   }

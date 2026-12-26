@@ -3,7 +3,7 @@ import type { Meta, Temporada } from '../../dados/modelos'
 import { encerrarTemporada } from '../../dados/temporadas'
 import { nomeDaTemporadaEm } from '../../dominio/calendario'
 import { jogosEncerrados } from '../../dominio/mar'
-import { metasDa, posicaoNaLiga, resumir, semPlacar } from '../../dominio/temporada'
+import { metasDa, posicaoNaLiga, resumir, semPlacar, temporadaParcial } from '../../dominio/temporada'
 import { Botao } from '../../ui/Botao'
 import { Painel } from '../../ui/Painel'
 import type { DadosDaTemporada } from './dadosTemporada'
@@ -19,6 +19,7 @@ export function Encerrar({ temporada, dados, aoFechar }: { temporada: Temporada;
   const posicao = posicaoNaLiga(dados.classificacoes, temporada)
   const r = resumir(jogos.filter((j) => j.tipo !== 'amistoso'), posicao.valor)
   const faltam = (posicao.linha?.jogos ?? 0) - jogos.filter((j) => j.tipo === 'liga').length
+  const parcial = temporadaParcial(temporada, dados)
   const abertos = semPlacar(dados.partidas, temporada.id).length
   const metas = metasDa(temporada, dados.metas).filter((m) => m.situacao === 'aberta')
 
@@ -50,6 +51,12 @@ export function Encerrar({ temporada, dados, aoFechar }: { temporada: Temporada;
           {plural(r.jogos, 'jogo oficial', 'jogos oficiais')}: {plural(r.vitorias, 'vitória')}, {plural(r.empates, 'empate')} e{' '}
           {plural(r.derrotas, 'derrota')}, com {plural(r.golsPro, 'gol')} a favor e {r.golsContra} contra.
         </p>
+        {parcial && (
+          <p className="aviso">
+            Faltam jogos ou estatísticas que o save não trouxe. O resumo fica marcado como parcial. Para completar, importe um save
+            mais recente desta temporada antes de encerrar.
+          </p>
+        )}
         {faltam > 0 && (
           <p className="aviso">
             A tabela do save conta {plural(faltam, 'jogo')} da liga a mais do que os guardados aqui. O resumo sai sem {faltam === 1 ? 'ele' : 'eles'}.

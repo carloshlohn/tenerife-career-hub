@@ -37,3 +37,14 @@ test('a busca junta outra fonte, mesmo demorada, e descarta a resposta de um ter
   await Promise.resolve()
   expect(screen.queryByRole('link', { name: /Zico/ })).not.toBeInTheDocument()
 })
+
+test('uma fonte que falha na hora não derruba as outras', async () => {
+  FONTES.unshift({ nome: 'Quebrada', buscar: () => { throw new Error('falhou') } })
+  try {
+    render(<Busca aoFechar={() => {}} />)
+    await userEvent.type(screen.getByRole('searchbox'), 'mercado')
+    expect(screen.getByRole('link', { name: /Mercado/ })).toBeInTheDocument()
+  } finally {
+    FONTES.shift()
+  }
+})

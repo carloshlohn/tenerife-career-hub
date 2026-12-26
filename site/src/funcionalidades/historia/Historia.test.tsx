@@ -88,6 +88,26 @@ describe('temporadas e recordes', () => {
   })
 })
 
+describe('resumo gravado como parcial', () => {
+  it('não aparece como completo na lista de temporadas nem na crônica', async () => {
+    const resumo = { jogos: 1, vitorias: 1, empates: 0, derrotas: 0, golsPro: 2, golsContra: 0, posicao: 7, parcial: true }
+    await repos.temporadas.salvar({
+      ...novoRegistro('jogo', 'importada'), id: 't1', inicio: '2026-07-01', fim: '2027-06-30', encerrada: true,
+      posicaoDigitada: null, verbaTransferencias: null, resumo,
+    })
+    const { parcial: _, ...numeros } = resumo
+    await repos.acontecimentos.salvar({
+      ...novoRegistro('jogo', 'gerada'), tipo: 'fimDeTemporada', data: '2027-06-30', temporadaId: 't1', refId: 't1',
+      dados: { temporada: '2026/27', ...numeros },
+    })
+    render(<Historia registrar={() => {}} />)
+    const temporadas = (await screen.findByRole('heading', { name: 'Temporadas encerradas' })).closest('section')!
+    expect(within(temporadas).getByText(/Resumo parcial: faltavam jogos/)).toBeInTheDocument()
+    expect(await screen.findByText(/Os números são parciais/, { selector: '.cronica-texto' })).toBeInTheDocument()
+    expect(screen.queryByText(/terminou em 7º/)).not.toBeInTheDocument()
+  })
+})
+
 describe('recordes', () => {
   it('conta só jogos oficiais', () => {
     const r = calcularRecordes([

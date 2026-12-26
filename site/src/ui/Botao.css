@@ -19,7 +19,7 @@
 .botao-principal { background: var(--botao); color: var(--sobre-azul); }
 .botao-comum { box-shadow: inset 0 0 0 2px var(--contorno); }
 .botao-discreto { padding: 0 var(--e3); color: var(--secundario); }
-.botao:disabled { cursor: not-allowed; opacity: 0.6; }
+.botao:is(:disabled, [aria-disabled='true']) { cursor: not-allowed; opacity: 0.6; }
 .botao kbd { font: 400 var(--t-pequeno) var(--fonte-dados); opacity: 0.85; }
 
 /* Sobre o bloco azul, o principal é branco. */
@@ -28,10 +28,10 @@
 .sobre-azul .botao-principal { background: var(--sobre-azul); color: var(--azul); }
 
 @media (hover: hover) {
-  .botao:hover:not(:disabled) { background: var(--realce); }
-  .botao-principal:hover:not(:disabled) { background: var(--botao-sobre); }
-  .sobre-azul .botao:hover:not(:disabled) { background: rgb(255 255 255 / 0.14); }
-  .sobre-azul .botao-principal:hover:not(:disabled) { background: var(--azul-claro); }
+  .botao:hover:not(:disabled, [aria-disabled='true']) { background: var(--realce); }
+  .botao-principal:hover:not(:disabled, [aria-disabled='true']) { background: var(--botao-sobre); }
+  .sobre-azul .botao:hover:not(:disabled, [aria-disabled='true']) { background: rgb(255 255 255 / 0.14); }
+  .sobre-azul .botao-principal:hover:not(:disabled, [aria-disabled='true']) { background: var(--azul-claro); }
 }
 @media (max-width: 639.98px) {
   /* Texto comprido quebra em vez de vazar da tela. */

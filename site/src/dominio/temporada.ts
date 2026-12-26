@@ -1,16 +1,16 @@
 // Regras da temporada: números, posição, metas, sequências e marcos da carreira. Sem banco nem tela.
 import type { LinhaTabela } from '../contrato/arquivoSave'
 import {
-  novoRegistro, type Classificacao, type Escalacao, type Meta, type Partida, type ResumoTemporada, type Tatica,
+  novoRegistro, type Classificacao, type Escalacao, type Importacao, type Meta, type Partida, type ResumoTemporada, type Tatica,
   type Temporada,
 } from '../dados/modelos'
-import { nomeComparavel } from './adversario'
+import { ehClassico, nomeComparavel } from './adversario'
 import { inicioDaTemporada } from './calendario'
-import { jaJogada, porData, resultadoDe, type Jogado } from './mar'
+import { totaisParciais } from './estatisticas'
+import { emOrdemDeJogo, jaJogada, porData, resultadoDe, type Jogado } from './mar'
 
 export const TENERIFE = 260
 export const PRIMEIRA_TEMPORADA = '2026-07-01'
-const LAS_PALMAS = /las palmas/i
 
 /** Uma por temporada, na ordem. Editáveis quando a temporada chega. */
 export const METAS_INICIAIS = [
@@ -82,17 +82,41 @@ export function posicaoNaLiga(classificacoes: Classificacao[], temporada: Tempor
     .filter((c) => c.temporadaId === temporada.id && c.linhas.length > 0)
     .sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm.localeCompare(b.criadoEm))
     .at(-1) ?? null
-  const linha = tabela?.linhas.find((l) => l.clubeId === TENERIFE) ?? null
+  // Antes do primeiro jogo, a tabela é só uma lista: não diz posição nem pontos.
+  const linha = tabela?.linhas.find((l) => l.clubeId === TENERIFE && l.jogos > 0) ?? null
   return linha
     ? { valor: linha.posicao, origem: 'save', linha, tabela }
     : { valor: temporada.posicaoDigitada, origem: 'digitada', linha, tabela }
 }
 
-/** O número da rodada de cada jogo da liga encerrado: o digitado ou o seguinte ao do jogo anterior. `ligaEmOrdem`: uma temporada só. */
-export function rodadas(ligaEmOrdem: Jogado[]): Map<string, number> {
+/** Ninguém do elenco: só interessa o que falta à temporada inteira. */
+const NINGUEM = { jogadorId: 0, jogadorChave: '' }
+
+/** Se a soma dos jogos oficiais pode estar incompleta. Jogo digitado conta como guardado: o placar dele basta. */
+export function temporadaParcial(
+  temporada: Temporada,
+  { partidas, importacoes, classificacoes }: { partidas: Partida[]; importacoes: Importacao[]; classificacoes: Classificacao[] },
+): boolean {
+  return totaisParciais(NINGUEM, {
+    partidas: partidas.filter(jaJogada).map((p) => ({ ...p, chaveSave: p.chaveSave ?? p.id })),
+    importacoes,
+    temporadaId: temporada.id,
+    jogosNaTabela: posicaoNaLiga(classificacoes, temporada).linha?.jogos ?? null,
+    fimNaoImportado: temporada.fimNaoImportado,
+  }).oficiais
+}
+
+/**
+ * O número da rodada de cada jogo da liga encerrado: o digitado ou o seguinte ao do jogo anterior. `ligaEmOrdem`: uma
+ * temporada só. `faltamJogos`: a tabela conta jogos que não estão na lista, e então só vale o número digitado.
+ */
+export function rodadas(ligaEmOrdem: Jogado[], faltamJogos = false): Map<string, number> {
   const numeros = new Map<string, number>()
   let anterior = 0
-  for (const jogo of ligaEmOrdem) numeros.set(jogo.id, (anterior = jogo.rodada ?? anterior + 1))
+  for (const jogo of ligaEmOrdem) {
+    anterior = jogo.rodada ?? anterior + 1
+    if (jogo.rodada !== null || !faltamJogos) numeros.set(jogo.id, anterior)
+  }
   return numeros
 }
 
@@ -123,7 +147,7 @@ export function marcosDaCarreira(todos: Jogado[], comecaNaPrimeira: boolean): { 
     { chave: 'primeira-vitoria', descricao: 'primeira vitória em jogo oficial', jogo: vitorias[0] },
     {
       chave: 'classico', descricao: 'primeira vitória sobre o Las Palmas',
-      jogo: vitorias.find((j) => LAS_PALMAS.test(j.adversario)),
+      jogo: vitorias.find((j) => ehClassico(j.adversario)),
     },
   ].flatMap(({ jogo, ...m }) => (jogo ? [{ ...m, jogo }] : []))
   const redondos = oficiais.flatMap((jogo, i) =>
@@ -140,7 +164,7 @@ export const semPlacar = (partidas: Partida[], temporadaId: string) =>
 
 /** O ponto de partida da escalação: a do último jogo ou, sem uma, a tática em uso. Só fica quem está no elenco. */
 export function ultimaEscalacao(partidas: Partida[], taticas: Tatica[], elencoIds: Set<number>): Escalacao | null {
-  const origem = partidas.filter((p) => p.escalacao !== null && jaJogada(p)).sort(porData).at(-1)?.escalacao
+  const origem = emOrdemDeJogo(partidas.filter(jaJogada)).findLast((p) => p.escalacao !== null)?.escalacao
     ?? taticas.find((t) => t.ativa)
   if (!origem) return null
   const titulares = Object.fromEntries(

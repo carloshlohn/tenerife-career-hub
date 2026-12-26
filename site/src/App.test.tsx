@@ -80,6 +80,23 @@ test('R não abre Registrar durante a digitação nem com Ctrl, Alt ou Cmd', asy
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
+test('desligado em Hoje, o R não abre nada, e o botão deixa de anunciá-lo; Ctrl+K continua', async () => {
+  render(<App />)
+  const desligar = await screen.findByRole('checkbox', { name: 'Desligar atalho R' })
+  await userEvent.click(desligar)
+  await userEvent.keyboard('r')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Registrar' })).not.toHaveAttribute('aria-keyshortcuts')
+  await userEvent.keyboard('{Control>}k{/Control}')
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  await userEvent.click(desligar)
+  // Na caixa de marcar, o R é digitação: o atalho vale fora dela.
+  within(navegacao()).getByRole('link', { name: 'Hoje' }).focus()
+  await userEvent.keyboard('r')
+  expect(screen.getByRole('dialog', { name: 'Registrar' })).toBeInTheDocument()
+})
+
 test('Ctrl+K foca a busca, mesmo durante a digitação; Esc devolve o foco', async () => {
   render(
     <>
@@ -133,13 +150,14 @@ test('escolher o tipo da área atual muda o painel, em vez de só fechar, e dá 
   await userEvent.keyboard('r')
   await userEvent.click(screen.getByRole('button', { name: /^Jogo/ }))
   const painel = screen.getByRole('dialog', { name: 'Registrar jogo' })
+  // O formulário carrega depois: o botão de voltar da espera é trocado pelo dele.
+  await within(painel).findByLabelText('Adversário')
   expect(within(painel).queryByRole('link')).not.toBeInTheDocument()
   await userEvent.click(within(painel).getByRole('button', { name: 'Escolher outro registro' }))
   expect(screen.getByRole('button', { name: /^Jogo/ })).toHaveFocus()
   await userEvent.click(screen.getByRole('button', { name: /^Transferência/ }))
-  await userEvent.click(screen.getByRole('link', { name: 'Ver Mercado' }))
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Mercado' })).toHaveFocus())
+  expect(await screen.findByRole('radio', { name: 'Chegada' })).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: 'Registrar transferência' })).toBeInTheDocument()
 })
 
 test('registrar um jogador à mão, de qualquer área, leva ao elenco com ele na lista', async () => {

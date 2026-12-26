@@ -13,3 +13,4 @@ dados-locais/
 test-results/
 playwright-report/
 *.egg-info/
+*.tsbuildinfo

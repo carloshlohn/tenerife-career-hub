@@ -10,18 +10,17 @@ import {
   type Partida,
   type Registro,
   type Temporada,
-  type Transferencia,
 } from '../dados/modelos'
 import { salvarPartidas } from '../dados/partidas'
 import { obterPesos } from '../dados/preferencias'
 import { emTransacao, repos, type Repositorio } from '../dados/repositorios'
 import { atualizarSequencias } from '../dados/temporadas'
-import { registrarTransferencia } from '../dados/transferencias'
+import { ligarTransferencia, quemE, registrarTransferencia } from '../dados/transferencias'
 import { inicioDaTemporada } from '../dominio/calendario'
 import { preencherVagas } from '../dominio/escalacao'
 import { FORMACOES } from '../dominio/formacoes'
 import {
-  chaveDe, comNome, comparar, faltaOFim, porDataDaCarreira, type ArquivoLido, type Escolhas, type EstadoCarreira, type Previa,
+  chaveDe, comNome, comparar, ligacoesValendo, faltaOFim, porDataDaCarreira, type ArquivoLido, type Escolhas, type EstadoCarreira, type Previa,
 } from './comparar'
 import { ErroImportacao } from './lerArquivo'
 
@@ -29,6 +28,8 @@ export interface Resultado {
   copiaNaPasta: CopiaNaPasta
   /** Houve arquivamento, com uma cópia de antes guardada. */
   arquivou: boolean
+  /** Quantos alertas da filosofia as transferências registradas causaram. */
+  alertas: number
 }
 
 /** A importação que vale: a de data de carreira mais nova. */
@@ -194,8 +195,9 @@ async function gravarJogadores(estado: EstadoCarreira, { dados, jogadores }: Arq
       jogadorId: j.id,
       jogador: comNome(j, antes?.jogador),
       noElenco,
-      // Sem estatísticas, o save não diz o número: vale o que já se sabia.
-      numero: noElenco && dados.estatisticasLidas ? (numeros.get(j.id) ?? null) : (antes?.numero ?? null),
+      // Sem estatísticas, a falta do número não diz nada: vale o que já se sabia.
+      numero: (noElenco ? numeros.get(j.id) : undefined) ??
+        (noElenco && dados.estatisticasLidas ? null : (antes?.numero ?? null)),
       arquivado: noElenco ? false : (antes?.arquivado ?? false),
     })
   }
@@ -207,7 +209,19 @@ async function gravarJogadores(estado: EstadoCarreira, { dados, jogadores }: Arq
       gravar.push({ ...antes, noElenco: antes.noElenco && continua })
     }
   }
+  semCamisaRepetida(gravar, numeros)
   await gravarMudados(repos.jogadores, gravar, guardados)
+}
+
+/** Sem estatísticas, sobra o número antigo de quem o save não diz: se outro do elenco já o usa, ele sai. */
+function semCamisaRepetida(gravar: Jogador[], doSave: Map<number, number>) {
+  const elenco = gravar.filter((j) => j.noElenco)
+  const usados = new Set(elenco.flatMap((j) => doSave.get(j.jogadorId) ?? []))
+  for (const j of elenco) {
+    if (j.numero === null || doSave.has(j.jogadorId)) continue
+    if (usados.has(j.numero)) j.numero = null
+    else usados.add(j.numero)
+  }
 }
 
 async function gravarClassificacao({ dados }: ArquivoLido, temporadaId: string, historico: boolean) {
@@ -223,6 +237,17 @@ async function gravarClassificacao({ dados }: ArquivoLido, temporadaId: string, 
     temporadaId,
     linhas: dados.classificacao,
   })
+}
+
+/** O mesmo save de novo: grava o que a versão anterior do site não guardava, sem trocar o que já está lá. */
+async function completarImportacao(antes: Importacao, { verba, verbaInicial, verbaSalarial }: ArquivoLido['dados']) {
+  const depois = {
+    ...antes,
+    verba: antes.verba ?? verba,
+    verbaInicial: antes.verbaInicial ?? verbaInicial,
+    verbaSalarial: antes.verbaSalarial ?? verbaSalarial,
+  }
+  await gravarMudados(repos.importacoes, [depois], new Map([[antes.id, antes]]))
 }
 
 /** Sem nenhuma tática, a primeira é um 4-4-2 com quem tem o maior encaixe em cada posição. */
@@ -291,8 +316,12 @@ async function marcarTemporadasSemFim() {
   }
 }
 
+type DaVolta = Pick<Previa, 'propostasDaVolta' | 'ligacoes'>
+
 /** `daVolta` são as propostas calculadas antes de arquivar; sem elas, valem as da comparação normal. */
-async function gravar(previa: Previa, escolhas: Escolhas, historico: boolean, daVolta: Transferencia[] | null) {
+async function gravar(
+  previa: Previa, escolhas: Escolhas, historico: boolean, daVolta: DaVolta | null,
+): Promise<number> {
   const { arquivo } = previa
   const { cabecalho, dados, descartados } = arquivo
   const data = dados.dataCarreira
@@ -316,19 +345,32 @@ async function gravar(previa: Previa, escolhas: Escolhas, historico: boolean, da
   await gravarFotos(estado, arquivo, temporada.id)
   await gravarClassificacao(arquivo, temporada.id, historico)
   await gravarJogadores(estado, arquivo, historico)
-  if (historico) return marcarTemporadasSemFim()
+  if (historico) {
+    await marcarTemporadasSemFim()
+    return 0
+  }
 
   if (dados.verba !== null && dados.verba !== temporada.verbaTransferencias) {
     await repos.temporadas.salvar({ ...temporada, verbaTransferencias: dados.verba })
   }
   const aceitas = new Set(escolhas.transferenciasAceitas)
-  for (const proposta of daVolta ?? atual.propostas) {
-    if (!aceitas.has(proposta.id)) continue
-    await registrarTransferencia({ ...proposta, id: crypto.randomUUID(), temporadaId: temporada.id })
+  const registrar = (daVolta?.propostasDaVolta ?? atual.propostas).filter((p) => aceitas.has(p.id))
+  const ligacoes = ligacoesValendo(registrar, daVolta?.ligacoes ?? atual.ligacoes, aceitas)
+  let alertas = 0
+  for (const [i, proposta] of registrar.entries()) {
+    // O save já traz todos os que chegam: cada um é conferido sem os que vêm depois dele na lista.
+    const aindaNaoChegaram = new Set(registrar.slice(i + 1).filter((p) => p.sentido === 'entrada').map(quemE))
+    const ligada = ligacoes[proposta.id]
+    alertas += ligada
+      ? await ligarTransferencia(ligada.id, proposta, { aindaNaoChegaram })
+      : (await registrarTransferencia(
+          { ...proposta, id: crypto.randomUUID(), temporadaId: temporada.id }, { aindaNaoChegaram },
+        )).length
   }
   await criarPrimeiraTatica(arquivo)
 
-  if (!atual.repetida) {
+  if (atual.repetida) await completarImportacao(estado.ultimaImportacao!, dados)
+  else {
     await repos.importacoes.salvar({
       ...novoRegistro('jogo', 'importada'),
       dataCarreira: data,
@@ -341,6 +383,9 @@ async function gravar(previa: Previa, escolhas: Escolhas, historico: boolean, da
       estatisticasLidas: dados.estatisticasLidas,
       cedidos: arquivo.jogadores.filter((j) => j.donoId === dados.clubeId).map(chaveDe),
       avisos: dados.avisos,
+      verba: dados.verba,
+      verbaInicial: dados.verbaInicial,
+      verbaSalarial: dados.verbaSalarial,
     })
   }
   // Mesmo com a importação registrada, a base falta depois de restaurar um backup e fica velha ao voltar a carreira.
@@ -350,6 +395,7 @@ async function gravar(previa: Previa, escolhas: Escolhas, historico: boolean, da
     })
   }
   await marcarTemporadasSemFim()
+  return alertas
 }
 
 /**
@@ -367,18 +413,18 @@ export async function aplicar(previa: Previa, escolhas: Escolhas): Promise<Resul
     }
   }
 
-  await emTransacao(async () => {
+  const alertas = await emTransacao(async () => {
     const ultima = await ultimaImportacao()
     if ((ultima?.id ?? null) !== previa.baseadaEm && ultima?.sha256 !== previa.arquivo.cabecalho.sha256) {
       throw new ErroImportacao('mudou')
     }
-    let daVolta: Transferencia[] | null = volta ? [] : null
+    let daVolta: DaVolta | null = volta ? { propostasDaVolta: [], ligacoes: {} } : null
     if (copia) {
-      daVolta = comparar(await lerEstado(data), previa.arquivo).propostasDaVolta
+      daVolta = comparar(await lerEstado(data), previa.arquivo)
       await guardarCopiaDeAntes(copia)
       await arquivar(await posterioresA(data))
     }
-    await gravar(previa, escolhas, previa.saveAntigo && !volta, daVolta)
+    return gravar(previa, escolhas, previa.saveAntigo && !volta, daVolta)
   })
-  return { copiaNaPasta: await copiarSePermitido(), arquivou: copia !== null }
+  return { copiaNaPasta: await copiarSePermitido(), arquivou: copia !== null, alertas }
 }

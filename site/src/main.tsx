@@ -9,3 +9,11 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// Depois da primeira visita, o site abre sem rede (ver sw.js).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    // Sem ele, o site só deixa de abrir fora da rede.
+    navigator.serviceWorker.register('./sw.js').catch(() => {})
+  })
+}

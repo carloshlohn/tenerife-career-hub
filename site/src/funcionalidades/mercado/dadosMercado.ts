@@ -13,7 +13,6 @@ import { FORMACOES, POSICAO, type PosicaoNoCampo } from '../../dominio/formacoes
 import { FONTES, type ResultadoDeBusca } from '../../estrutura/fontesDeBusca'
 
 const INICIO_DA_CARREIRA = '2026-07-01'
-const SEMANAS_NO_ANO = 52
 
 export const chaveDe = (j: DadosJogador) => chaveJogador(j.id, j.nascimento)
 
@@ -36,6 +35,7 @@ interface Guardado {
   moeda: Moeda
   hoje: string
   verba: number | null
+  verbaSalarial: number | null
 }
 
 const porCriacao = (a: { criadoEm: string }, b: { criadoEm: string }) => a.criadoEm.localeCompare(b.criadoEm)
@@ -53,6 +53,7 @@ async function carregar(): Promise<Guardado> {
     tatica: taticas.find((t) => t.ativa) ?? null,
     hoje: ultima?.dataCarreira ?? INICIO_DA_CARREIRA,
     verba: temporada?.verbaTransferencias ?? null,
+    verbaSalarial: ultima?.verbaSalarial ?? null,
   }
 }
 
@@ -72,8 +73,8 @@ export interface DadosDoMercado {
   ctx: Contexto
   moeda: Moeda
   verba: number | null
-  /** O que o jogo mostra como verba semanal de salários: a verba dividida por 52. */
-  verbaSemanal: number | null
+  /** Por semana, como veio na última importação. */
+  verbaSalarial: number | null
 }
 
 export function useMercado(): { dados: DadosDoMercado | undefined; erro: Error | undefined } {
@@ -116,10 +117,9 @@ export function useMercado(): { dados: DadosDoMercado | undefined; erro: Error |
 
   const dados = useMemo(() => {
     if (!guardado || !time) return undefined
-    const { jogadores, moeda, verba } = guardado
+    const { jogadores, moeda, verba, verbaSalarial } = guardado
     return {
-      ...time, base, porId, moeda, verba,
-      verbaSemanal: verba === null ? null : Math.floor(verba / SEMANAS_NO_ANO),
+      ...time, base, porId, moeda, verba, verbaSalarial,
       observados: new Map(guardado.observados.map((o) => [o.jogadorChave, o])),
       jogadorObservado: (o: Observado) => {
         const naBase = porId.get(o.jogadorId)

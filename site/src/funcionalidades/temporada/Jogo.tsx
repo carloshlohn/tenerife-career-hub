@@ -3,8 +3,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import type { Partida } from '../../dados/modelos'
 import { apagarJogo } from '../../dados/temporadas'
 import { comMaiuscula, diaPorExtenso } from '../../dominio/datas'
-import { jaJogada, jogosEncerrados } from '../../dominio/mar'
-import { rodadas } from '../../dominio/temporada'
+import { jaJogada } from '../../dominio/mar'
 import { Botao, BotaoLink } from '../../ui/Botao'
 import { Campo } from '../../ui/Campo'
 import { Painel } from '../../ui/Painel'
@@ -14,7 +13,7 @@ import { nomeCurto, dadosDe, umaCasa } from '../elenco/dadosElenco'
 import { autoresDosGols } from '../hoje/dadosHoje'
 import { Placar } from '../hoje/Placar'
 import type { DadosDaTemporada } from './dadosTemporada'
-import { nomeDoJogo } from './Jogos'
+import { nomeDoJogo, numerosDasRodadas } from './Jogos'
 import { RegistrarJogo } from './Registrar'
 
 export function Jogo({ jogo, dados }: { jogo: Partida; dados: DadosDaTemporada }) {
@@ -23,7 +22,7 @@ export function Jogo({ jogo, dados }: { jogo: Partida; dados: DadosDaTemporada }
   const [falha, setFalha] = useState<string | null>(null)
   const fechar = useCallback(() => setRegistrando(false), [])
   const temporada = dados.temporadas.find((t) => t.id === jogo.temporadaId)
-  const numeros = rodadas(jogosEncerrados(dados.partidas, jogo.temporadaId).filter((j) => j.tipo === 'liga'))
+  const numeros = numerosDasRodadas(dados, jogo.temporadaId)
   const encerrada = temporada?.encerrada ?? false
   const jogado = jaJogada(jogo)
   const doSave = jogo.chaveSave !== null
@@ -32,7 +31,7 @@ export function Jogo({ jogo, dados }: { jogo: Partida; dados: DadosDaTemporada }
   const slider = dados.sliders.find((s) => s.id === jogo.sliderVersaoId)
 
   const competicao = jogo.tipo === 'liga'
-    ? [jogo.competicao, jogado ? nomeDoJogo(jogo, numeros).toLowerCase() : jogo.rodada && `rodada ${jogo.rodada}`]
+    ? [jogo.competicao, jogado ? nomeDoJogo(jogo, numeros)?.toLowerCase() : jogo.rodada && `rodada ${jogo.rodada}`]
     : [nomeDoJogo(jogo, numeros)]
   const quando = [jogo.data ? diaPorExtenso(jogo.data) : 'sem data', jogo.mando === 'casa' ? 'em casa' : 'fora', ...competicao]
     .filter(Boolean).join(', ')

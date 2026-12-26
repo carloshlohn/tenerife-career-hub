@@ -1,25 +1,39 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { diaEMes } from '../dominio/datas'
-import { ALTURA_DO_MAR, desenharMar, LINHA_DAGUA, NOME_DO_RESULTADO, resultadoDe, RODADAS, type Jogado } from '../dominio/mar'
+import { ALTURA_DO_MAR, desenharMar, LINHA_DAGUA, NOME_DO_RESULTADO, resultadoDe, RODADAS, rodadasQueFaltam, type Jogado } from '../dominio/mar'
 import './LinhaDoMar.css'
 
 interface Propriedades {
   /** Os jogos da liga, em ordem. */
   jogos: Jogado[]
+  /** Quantos jogos da liga já foram disputados sem que se saiba o placar (ver `jogosSemPlacar`). */
+  semPlacar?: number
   aoAbrir: (jogo: Jogado) => void
 }
 
 const onde = (jogo: Jogado) => `${jogo.mando === 'casa' ? 'em casa' : 'fora'}${jogo.data ? `, ${diaEMes(jogo.data)}` : ''}`
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
+const avisoSemPlacar = (n: number) => `${plural(n, 'jogo já disputado', 'jogos já disputados')} sem placar conhecido`
+
 /** O mesmo que o desenho mostra, em uma frase. */
-function resumo(jogos: Jogado[]): string {
+function resumo(jogos: Jogado[], semPlacar: number): string {
   const total = Math.max(RODADAS, jogos.length)
-  if (jogos.length === 0) return `Nenhum jogo da liga ainda. Faltam ${total} rodadas.`
+  const restam = rodadasQueFaltam(jogos.length, semPlacar)
+  const faltam = `${restam === 1 ? 'Falta' : 'Faltam'} ${plural(restam, 'rodada', 'rodadas')}.`
+  if (jogos.length === 0) {
+    return semPlacar === 0 ? `Nenhum jogo da liga ainda. ${faltam}` : `${avisoSemPlacar(semPlacar)}. ${faltam}`
+  }
   const quantos = (r: string) => jogos.filter((j) => resultadoDe(j) === r).length
   return (
-    `${jogos.length} de ${plural(total, 'jogo', 'jogos')} da liga: ${plural(quantos('V'), 'vitória', 'vitórias')}, ` +
+    (semPlacar === 0
+      ? `${jogos.length} de ${plural(total, 'jogo', 'jogos')} da liga: `
+      : `${plural(jogos.length, 'jogo', 'jogos')} da liga com placar: `) +
+    `${plural(quantos('V'), 'vitória', 'vitórias')}, ` +
     `${plural(quantos('E'), 'empate', 'empates')} e ${plural(quantos('D'), 'derrota', 'derrotas')}. ` +
+    (semPlacar === 0
+      ? ''
+      : `${semPlacar === 1 ? 'Outro 1 já disputado' : `Outros ${semPlacar} já disputados`} sem placar conhecido, no começo da linha, sem ordem conhecida. ${faltam} `) +
     'No desenho, casa é crista e fora é vale. Use as setas para ir de um jogo a outro.'
   )
 }
@@ -28,13 +42,13 @@ function resumo(jogos: Jogado[]): string {
  * A borda entre o azul do topo e a página: a temporada da liga, jogo a jogo. Fica logo abaixo de um bloco azul.
  * Um Tab entra na linha; as setas, Home e End andam pelos jogos; Enter abre.
  */
-export function LinhaDoMar({ jogos, aoAbrir }: Propriedades) {
+export function LinhaDoMar({ jogos, semPlacar = 0, aoAbrir }: Propriedades) {
   const moldura = useRef<HTMLDivElement>(null)
   const rolagem = useRef<HTMLDivElement>(null)
   const [janela, setJanela] = useState(() => document.documentElement.clientWidth)
   const [ativo, setAtivo] = useState<number | null>(null)
   const [dica, setDica] = useState<{ indice: number; x: number } | null>(null)
-  const mar = useMemo(() => desenharMar(jogos, janela), [jogos, janela])
+  const mar = useMemo(() => desenharMar(jogos, janela, semPlacar), [jogos, janela, semPlacar])
   const ultimo = jogos.length - 1
   const atual = Math.min(ativo ?? ultimo, ultimo)
 
@@ -47,14 +61,24 @@ export function LinhaDoMar({ jogos, aoAbrir }: Propriedades) {
     return () => observador.disconnect()
   }, [])
 
-  // Em janela estreita, começa no último jogo, com as próximas rodadas à vista.
+  // Em janela estreita, começa no último jogo, com as próximas rodadas à vista. Reler os mesmos jogos não mexe na
+  // rolagem de quem já andou pela linha.
+  const idDoUltimo = jogos.at(-1)?.id
   useEffect(() => {
     const x = mar.pontos.at(-1)?.x
     if (rolagem.current) rolagem.current.scrollLeft = x === undefined ? 0 : x + 4 * mar.passo - janela
-  }, [mar, janela])
+  }, [idDoUltimo, jogos.length, semPlacar, janela])
 
   function mostrar(indice: number) {
     setDica({ indice, x: mar.pontos[indice]!.x - rolagem.current!.scrollLeft })
+  }
+
+  /** Ao rolar, a dica do jogo em foco acompanha o jogo; a do mouse some. */
+  function aoRolar() {
+    if (!dica) return
+    const emFoco = rolagem.current!.querySelectorAll('button')[dica.indice] === document.activeElement
+    const x = mar.pontos[dica.indice]!.x - rolagem.current!.scrollLeft
+    setDica(emFoco && x >= 0 && x <= janela ? { ...dica, x } : null)
   }
 
   function navegar(evento: KeyboardEvent) {
@@ -70,11 +94,14 @@ export function LinhaDoMar({ jogos, aoAbrir }: Propriedades) {
   const daDica = dica && jogos[dica.indice]
   return (
     <div className="mar" ref={moldura} role="group" aria-label="Linha do mar: a temporada na liga">
-      <p className="so-leitor">{resumo(jogos)}</p>
-      <div className="mar-rolagem" ref={rolagem} onScroll={() => setDica(null)}>
+      <p className="so-leitor">{resumo(jogos, semPlacar)}</p>
+      <div className="mar-rolagem" ref={rolagem} onScroll={aoRolar}>
         <div className="mar-desenho" style={{ width: mar.largura, height: ALTURA_DO_MAR }}>
           <svg width={mar.largura} height={ALTURA_DO_MAR} aria-hidden="true">
             <path className="mar-azul" d={mar.azul} />
+            {mar.semPlacar.map((x) => (
+              <circle key={x} className="mar-sem-placar" cx={x} cy={LINHA_DAGUA} r={Math.min(5, mar.passo * 0.36)} />
+            ))}
             {mar.faltam.map(({ x, indice }) => (
               <path
                 key={indice}
@@ -95,7 +122,7 @@ export function LinhaDoMar({ jogos, aoAbrir }: Propriedades) {
                       className={`mar-jogo mar-${resultado}`}
                       tabIndex={i === atual ? 0 : -1}
                       aria-label={
-                        `Jogo ${i + 1}: ${NOME_DO_RESULTADO[resultado]}, Tenerife ${jogo.golsPro}, ` +
+                        `Jogo${semPlacar === 0 ? ` ${i + 1}` : ''}: ${NOME_DO_RESULTADO[resultado]}, Tenerife ${jogo.golsPro}, ` +
                         `${jogo.adversario} ${jogo.golsContra}, ${onde(jogo)}`
                       }
                       onClick={() => { setAtivo(i); setDica(null); aoAbrir(jogo) }}
@@ -113,6 +140,12 @@ export function LinhaDoMar({ jogos, aoAbrir }: Propriedades) {
           )}
         </div>
       </div>
+      {semPlacar > 0 && (
+        <p className="mar-legenda" aria-hidden="true">
+          <svg width="12" height="12"><circle className="mar-sem-placar" cx="6" cy="6" r="4.5" /></svg>
+          <span>{avisoSemPlacar(semPlacar)}</span>
+        </p>
+      )}
       {daDica && (
         <p
           className={`mar-dica ${daDica.mando === 'casa' ? 'mar-dica-acima' : 'mar-dica-abaixo'}`}

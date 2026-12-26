@@ -10,6 +10,10 @@ Projeto de torcedor. Não tem vínculo com o CD Tenerife nem com a EA.
 2. Abra o site no Chrome ou no Edge e escolha **Importar save**.
 3. Repita a cada dez jogos, ou antes disso: o save guarda só os jogos mais recentes de cada jogador.
 
+Depois da primeira visita, o site também abre sem rede. Uma versão nova chega na visita seguinte.
+
+Em **Hoje**, nas opções, dá para informar o nome do treinador, que a História usa nos textos, e desligar o atalho R, que abre o registro.
+
 Sem o leitor, dá para cadastrar tudo à mão. Só a busca na base completa depende dele.
 
 ### Rodar o leitor com Python
@@ -38,7 +42,10 @@ npm ci
 npm run dev
 npm test
 npm run build
+npm run e2e
 ```
+
+`npm run e2e` abre o site construído num navegador. Na primeira vez, baixe o navegador com `npx playwright install chromium`, ou aponte a variável `CHROMIUM` para um já instalado.
 
 ## Créditos
 

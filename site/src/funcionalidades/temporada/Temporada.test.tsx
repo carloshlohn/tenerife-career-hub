@@ -8,6 +8,7 @@ import { chaveJogador, novoRegistro, type Classificacao, type Partida } from '..
 import { repos } from '../../dados/repositorios'
 import { jogador } from '../../dominio/fabrica.test-util'
 import { temporadaNova } from '../../dominio/temporada'
+import { guardarRascunho, lerRascunho, type Campos } from './camposDoJogo'
 
 const T = 'temporada:2026-07-01'
 const ana = jogador(1, { nome: 'Abel Prado', posicoes: ['ST'] })
@@ -204,4 +205,104 @@ test('encerrar mostra o resumo, e reabrir volta a aceitar jogos', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Reabrir temporada' }))
   expect(await screen.findByRole('button', { name: 'Registrar jogo' })).toBeInTheDocument()
   expect((await repos.temporadas.obter(T))!.resumo).toBeNull()
+})
+
+const camposVelhos = (dados: Partial<Campos> = {}): Campos => ({
+  adversario: 'marejda', mando: 'casa', competicao: 'Liga', tipo: 'liga', outra: false, data: '', rodada: '99', golsPro: '',
+  golsContra: '', posicao: '88', observacao: 'Chuva forte', gols: [{ autor: '', assistencia: '', minuto: '10' }], cartoes: [],
+  lesoes: [], escalacao: null, ...dados,
+})
+
+test('rascunho de antes da importação não trava o jogo do save nem muda o que veio dele', async () => {
+  await comElenco()
+  await repos.partidas.salvar(doSave())
+  await guardarRascunho('save', camposVelhos())
+  window.location.hash = '#/temporada/jogo/save'
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Completar jogo' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Salvar jogo' }))
+  await screen.findByText('Tenerife 2 x 1 CD Marejada')
+  expect(await repos.partidas.listar()).toMatchObject([{ ...doSave(), criadoEm: expect.any(String), observacao: 'Chuva forte' }])
+  expect((await repos.temporadas.obter(T))!.posicaoDigitada).toBeNull()
+})
+
+test('data de outra temporada pede confirmação antes de salvar', async () => {
+  await comElenco()
+  const painel = await abrirRegistro()
+  await userEvent.type(await painel.findByLabelText('Adversário'), 'Serrania')
+  await userEvent.type(painel.getByLabelText(/Gols: Tenerife/), '1')
+  await userEvent.type(painel.getByLabelText(/Gols: Serrania/), '0')
+  await userEvent.click(painel.getByText('Data, rodada e posição'))
+  await userEvent.type(painel.getByLabelText('Data na carreira'), '2027-09-05')
+  await userEvent.click(painel.getByRole('button', { name: 'Salvar jogo' }))
+  expect(await painel.findByRole('button', { name: 'Corrigir a data' })).toHaveFocus()
+  expect(await repos.partidas.listar()).toEqual([])
+  await userEvent.click(painel.getByRole('button', { name: 'Começar 2027/28 e salvar' }))
+  await painel.findByText('Tenerife 1 x 0 Serrania')
+  expect(await repos.temporadas.listar()).toHaveLength(2)
+})
+
+test('totais parciais aparecem assim no topo, ao encerrar e no resumo gravado', async () => {
+  await comElenco()
+  await repos.partidas.salvar(partida())
+  await repos.importacoes.salvar({
+    ...novoRegistro('jogo', 'importada'), dataCarreira: '2026-10-01', geradoEm: '', sha256: '', temporadaId: T, descartados: 0,
+    incompletos: [], jogosNaoLidos: [{ data: '2026-09-20', tipo: 'copa' }], estatisticasLidas: true, cedidos: [], avisos: [],
+  })
+  render(<App />)
+  const topo = within(await screen.findByText('Vitórias, empates e derrotas').then((e) => e.closest('dl')!))
+  expect(topo.getAllByText('parcial')).toHaveLength(3)
+  expect(topo.getByText('Pontos nos jogos registrados')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Encerrar temporada' }))
+  const painel = within(screen.getByRole('dialog'))
+  expect(painel.getByText(/O resumo fica marcado como parcial/)).toBeInTheDocument()
+  await userEvent.click(painel.getByRole('button', { name: 'Encerrar temporada' }))
+  await waitFor(async () => expect((await repos.temporadas.obter(T))!.resumo).toMatchObject({ parcial: true }))
+})
+
+test('o que foi digitado passa para o jogo existente sem apagar o dele, e sobrevive a fechar', async () => {
+  await comElenco()
+  const dela = { formacao: '4-3-3' as const, titulares: { gol: 2 } }
+  await repos.partidas.salvar(partida({ id: 'marcado', golsPro: null, golsContra: null, data: null, rascunho: true, escalacao: dela, observacao: 'Ida' }))
+  await guardarRascunho(null, camposVelhos({
+    adversario: 'Marejada', competicao: 'Segunda Divisão', rodada: '', posicao: '', gols: [], golsPro: '3', golsContra: '0', observacao: 'Volta',
+    escalacao: { formacao: '4-4-2', titulares: { gol: 1 } },
+  }))
+  const painel = await abrirRegistro()
+  await userEvent.click(await painel.findByRole('button', { name: 'Pôr o placar nesse jogo' }))
+  await waitFor(() => expect(painel.getByLabelText('O que vale lembrar deste jogo')).toHaveValue('Ida\nVolta'))
+  await userEvent.click(painel.getByRole('button', { name: 'Fechar' }))
+  expect(await lerRascunho(null)).toBeNull()
+  expect(await lerRascunho('marcado')).toMatchObject({ golsPro: '3', escalacao: dela, observacao: 'Ida\nVolta' })
+})
+
+test('corrigir um jogo já disputado até ele repetir outro não leva nada de um para o outro', async () => {
+  await comElenco()
+  await repos.partidas.salvar([partida({ id: 'a', observacao: 'Só do primeiro' }), partida({ id: 'b', data: '2026-09-12', adversario: 'Portela' })])
+  window.location.hash = '#/temporada/jogo/a'
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Corrigir jogo' }))
+  const painel = within(await screen.findByRole('dialog'))
+  await userEvent.click(await painel.findByText('Data, rodada e posição'))
+  await userEvent.clear(painel.getByLabelText('Data na carreira'))
+  await userEvent.type(painel.getByLabelText('Data na carreira'), '2026-09-12')
+  await userEvent.click(painel.getByRole('button', { name: 'Abrir esse jogo' }))
+  await waitFor(() => expect(painel.getByLabelText('Adversário')).toHaveValue('Portela'))
+  expect(painel.getByLabelText('O que vale lembrar deste jogo')).toHaveValue('')
+  expect((await lerRascunho('a'))!.data).toBe('2026-09-12')
+})
+
+test('o placar recém-digitado vence o rascunho incompleto do jogo marcado', async () => {
+  await comElenco()
+  await repos.partidas.salvar(partida({ id: 'marcado', golsPro: null, golsContra: null, rascunho: true, data: null, adversario: 'Portela' }))
+  await guardarRascunho('marcado', camposVelhos({ adversario: 'Portela', golsPro: '1', gols: [] }))
+  window.location.hash = '#/temporada'
+  const painel = await abrirRegistro()
+  await userEvent.click(await painel.findByRole('button', { name: 'Registrar outro jogo' }))
+  await userEvent.type(await painel.findByLabelText('Adversário'), 'Portela')
+  await userEvent.type(painel.getByLabelText(/Gols: Tenerife/), '3')
+  await userEvent.type(painel.getByLabelText(/Gols: Portela/), '2')
+  await userEvent.click(await painel.findByRole('button', { name: 'Pôr o placar nesse jogo' }))
+  await waitFor(() => expect(painel.getByLabelText(/Gols: Tenerife/)).toHaveValue('3'))
+  expect(painel.getByLabelText(/Gols: Portela/)).toHaveValue('2')
 })

@@ -1,7 +1,9 @@
 // Leitura e gravação das preferências com formato próprio. Valor ausente ou estranho vira o padrão.
 import { ATRIBUTOS } from '../contrato/arquivoSave'
 import { PERFIS } from '../dominio/perfis'
-import { MOEDA_PADRAO, MOEDAS, novoRegistro, type Funcao, type Moeda, type PesosPorFuncao } from './modelos'
+import {
+  LIMITES_PADRAO, MOEDA_PADRAO, MOEDAS, novoRegistro, type Funcao, type LimitesFilosofia, type Moeda, type PesosPorFuncao,
+} from './modelos'
 import { repos } from './repositorios'
 
 export async function obterMoeda(): Promise<Moeda> {
@@ -27,4 +29,23 @@ export async function obterPesos(): Promise<PesosPorFuncao> {
 
 export function salvarPesos(pesos: PesosPorFuncao): Promise<void> {
   return repos.preferencias.salvar({ ...novoRegistro('jogo', 'manual'), id: 'pesos', valor: pesos })
+}
+
+/** Os limites da filosofia; o que faltar ou estiver estranho vale o padrão. */
+export async function obterFilosofia(): Promise<LimitesFilosofia> {
+  const valor = (await repos.preferencias.obter('filosofia'))?.valor as Partial<Record<keyof LimitesFilosofia, unknown>> | undefined
+  const numero = (v: unknown, padrao: number) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : padrao)
+  const { protegidos, exigirSaldoNaoNegativo } = valor ?? {}
+  return {
+    maximoEmprestados: numero(valor?.maximoEmprestados, LIMITES_PADRAO.maximoEmprestados),
+    maximoReforcos30: numero(valor?.maximoReforcos30, LIMITES_PADRAO.maximoReforcos30),
+    exigirSaldoNaoNegativo:
+      typeof exigirSaldoNaoNegativo === 'boolean' ? exigirSaldoNaoNegativo : LIMITES_PADRAO.exigirSaldoNaoNegativo,
+    protegidos:
+      Array.isArray(protegidos) && protegidos.every(Number.isInteger) ? (protegidos as number[]) : LIMITES_PADRAO.protegidos,
+  }
+}
+
+export function salvarFilosofia(valor: LimitesFilosofia): Promise<void> {
+  return repos.preferencias.salvar({ ...novoRegistro('jogo', 'manual'), id: 'filosofia', valor })
 }

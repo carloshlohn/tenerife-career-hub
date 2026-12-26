@@ -14,6 +14,7 @@ import {
   type Transferencia,
 } from '../dados/modelos'
 import { chaveDaJanela, inicioDaTemporada, janelaDe, janelasEntre, nomeDaTemporadaEm } from '../dominio/calendario'
+import { registrosParecidos } from '../dominio/negocios'
 import type { lerArquivo } from './lerArquivo'
 import { unirPartidas, type Uniao } from './unirPartidas'
 
@@ -58,6 +59,50 @@ export interface Movimento {
   motivo: MotivoMovimento | null
 }
 
+export interface Ligacao {
+  id: string
+  nome: string
+  certa: boolean
+}
+
+/**
+ * A ligação que cada proposta aceita usa. Um registro só é completado uma vez: a segunda proposta aceita para
+ * ele vira um registro novo.
+ */
+export function ligacoesValendo(
+  propostas: Transferencia[], ligacoes: Record<string, Ligacao>, aceitas: ReadonlySet<string>,
+): Record<string, Ligacao> {
+  const donos = new Map<string, string>()
+  for (const p of propostas) {
+    const l = ligacoes[p.id]
+    if (l && aceitas.has(p.id) && !donos.has(l.id)) donos.set(l.id, p.id)
+  }
+  return Object.fromEntries(
+    Object.entries(ligacoes).filter(([proposta, l]) => (donos.get(l.id) ?? proposta) === proposta),
+  )
+}
+
+/** Liga cada proposta ao negócio digitado que ela parece repetir. */
+function ligar(propostas: Transferencia[], registradas: Transferencia[]): Record<string, Ligacao> {
+  const achados = propostas.map((p) => {
+    const parecidos = registrosParecidos(p, registradas).filter(({ t }) => t.entrada === 'manual')
+    // Havendo um nome que bate, o que só divide o sobrenome nem entra na conta.
+    const certos = parecidos.filter((x) => x.certo)
+    return { p, parecidos: certos.length > 0 ? certos : parecidos }
+  })
+  const vezes = new Map<string, number>()
+  for (const { parecidos } of achados) for (const { t } of parecidos) vezes.set(t.id, (vezes.get(t.id) ?? 0) + 1)
+  return Object.fromEntries(
+    achados.flatMap(({ p, parecidos }) => {
+      const [primeiro] = parecidos
+      if (!primeiro) return []
+      const { t, certo } = primeiro
+      const certa = certo && parecidos.length === 1 && vezes.get(t.id) === 1
+      return [[p.id, { id: t.id, nome: t.nome ?? 'um jogador', certa }]]
+    }),
+  )
+}
+
 export interface Previa {
   arquivo: ArquivoLido
   /** Importação que estava valendo quando a prévia foi feita. */
@@ -71,6 +116,8 @@ export interface Previa {
   chegadas: Movimento[]
   saidas: Movimento[]
   propostas: Transferencia[]
+  /** Por `id` de proposta: o negócio digitado que ela parece ser, e que aceitar completa. Sem `certa`, há dúvida. */
+  ligacoes: Record<string, Ligacao>
   /** Ao voltar a um save antigo: o que mudou desde a importação mais nova que não é arquivada. */
   propostasDaVolta: Transferencia[]
   /** Nome das temporadas que ficam para trás agora sem um save do fim delas. */
@@ -402,6 +449,10 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     (p) => p.chaveSave !== null && !chavesDoSave.has(p.chaveSave) && p.data! >= primeiraData && p.data! <= hoje,
   ).length
 
+  const propostasDaVolta = saveAntigo ? propostasAoVoltar(atual, arquivo) : []
+  // Ao voltar, o que tem data depois do save é arquivado e não se completa.
+  const completaveis = saveAntigo ? atual.transferencias.filter((t) => t.data <= hoje) : atual.transferencias
+
   return {
     arquivo,
     baseadaEm: ultima?.id ?? null,
@@ -412,7 +463,8 @@ export function comparar(atual: EstadoCarreira, arquivo: ArquivoLido): Previa {
     chegadas,
     saidas,
     propostas,
-    propostasDaVolta: saveAntigo ? propostasAoVoltar(atual, arquivo) : [],
+    ligacoes: ligar([...propostas, ...propostasDaVolta], completaveis),
+    propostasDaVolta,
     temporadasSemFim: saveAntigo ? [] : semFimAoChegarEm(atual, hoje),
     partidas,
     posteriores: {

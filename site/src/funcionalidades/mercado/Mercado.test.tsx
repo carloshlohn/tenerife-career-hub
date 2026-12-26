@@ -43,6 +43,7 @@ beforeEach(async () => {
   })
   await repos.importacoes.salvar({
     ...importada(), dataCarreira: '2026-07-01', geradoEm: '', sha256: '', temporadaId: 't1', descartados: 0, incompletos: [], jogosNaoLidos: [], estatisticasLidas: true, cedidos: [], avisos: [],
+    verba: 1_000_000, verbaInicial: 1_000_000, verbaSalarial: 25_000,
   })
   await repos.base.salvar({ ...importada(), id: 'base', dataCarreira: '2026-07-01', jogadores: BASE })
   window.location.hash = '#/mercado'
@@ -100,6 +101,51 @@ test('a posição chega pelo endereço, e o alcance é explicado e desligável',
   expect(await within(tabela).findByText(/acima \$ 90\.000/)).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('Nome'), 'edson')
   await waitFor(() => expect(within(tabela).getAllByRole('rowheader')).toHaveLength(1))
+})
+
+test('o limite de salário é a verba salarial do save, e quem sairia a aumenta', async () => {
+  const [importacao] = await repos.importacoes.listar()
+  await repos.importacoes.salvar({ ...importacao!, verbaSalarial: 1500 })
+  window.location.hash = '#/mercado?posicao=CM'
+  render(<Mercado />)
+  expect(await screen.findByText(/Salário de até \$ 1\.500 por semana/)).toBeInTheDocument()
+  expect(screen.getByText(/Fora do alcance: 3 pelo salário/)).toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByLabelText('Quem sairia'), 'Nove Fraco')
+  expect(await screen.findByText(/Salário de até \$ 4\.500 por semana/)).toBeInTheDocument()
+  // Os dois limites diferem: a tela diz qual vale.
+  await userEvent.type(screen.getByLabelText('Salário até'), '9000')
+  expect(await screen.findByText(/Vale o limite de salário do clube, \$ 4\.500/)).toBeInTheDocument()
+  await userEvent.clear(screen.getByLabelText('Salário até'))
+  await userEvent.type(screen.getByLabelText('Salário até'), '3000')
+  expect(await screen.findByText(/Vale o seu limite de salário, \$ 3\.000/)).toBeInTheDocument()
+})
+
+test('sem a verba salarial no save, não há limite de salário, e a tela diz isso', async () => {
+  const [importacao] = await repos.importacoes.listar()
+  await repos.importacoes.salvar({ ...importacao!, verbaSalarial: null })
+  window.location.hash = '#/mercado?posicao=CM'
+  render(<Mercado />)
+  expect(await screen.findByText(/Sem limite de salário, porque o save não trouxe a verba salarial/)).toBeInTheDocument()
+  expect(screen.getByText(/Fora do alcance: 1 pelo nível/)).toBeInTheDocument()
+})
+
+test('"Ver todos" abre com o mesmo encaixe mínimo; fora do alcance, o emprestado aparece marcado', async () => {
+  const base = (await repos.base.obter('base'))!
+  await repos.base.salvar({ ...base, jogadores: [...BASE, fora(14, { nome: 'Leo Cedido', posicoes: ['CM'], atributos: atributos(71), donoId: 30 }), fora(15, { posicoes: ['CM'], atributos: atributos(50) })] })
+  // A base fica em memória enquanto a importação for a mesma.
+  const [importacao] = await repos.importacoes.listar()
+  await repos.importacoes.remover(importacao!.id)
+  await repos.importacoes.salvar({ ...importacao!, id: 'outra' })
+  render(<Mercado />)
+  const sucessor = await screen.findByRole('region', { name: 'Sucessor de Titular Velho' })
+  expect(sucessor).toHaveTextContent('2 jogadores servem. Fora do alcance: 1 pelo salário, 1 por empréstimo em curso.')
+  window.location.hash = within(sucessor).getByRole('link', { name: 'Ver todos' }).getAttribute('href')!
+  const tabela = await screen.findByRole('table', { name: 'Jogadores encontrados' })
+  expect(within(tabela).getAllByRole('rowheader')).toHaveLength(2)
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Só quem está ao alcance' }))
+  expect(await within(tabela).findByText('Clube Inventado (emprestado)')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Tirar encaixe mínimo' }))
+  await waitFor(() => expect(within(tabela).getAllByRole('rowheader')).toHaveLength(5))
 })
 
 test('compara até três na mesma escala, com o titular', async () => {

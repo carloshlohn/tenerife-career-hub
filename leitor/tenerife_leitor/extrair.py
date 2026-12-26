@@ -38,7 +38,7 @@ PES = {"right": "direito", "left": "esquerdo"}
 POSICOES_DE_BANCO = {"SUB", "RES"}
 # O Scoutlas renomeia os times de agentes livres e a base: os IDs não são do save e não são clubes.
 TIMES_SEM_CLUBE = set(fc27_save.LEGACY_FREE_AGENT_TEAM_IDS.values())
-LIGAS_DE_SELECOES = {77, 79, 2135}
+LIGAS_DE_SELECOES = {77, 79, 2135, 2137}
 
 
 class SaveNaoSuportado(Exception):
@@ -137,10 +137,10 @@ def _e_selecao(vinculo: dict[str, Any]) -> bool:
 
 
 def _clube_do_jogador(vinculos: list[dict[str, Any]]) -> dict[str, Any] | None:
-    # O Scoutlas põe as seleções por último: se a primeira não é um clube, o jogador não tem clube.
-    if not vinculos or vinculos[0]["team_id"] in TIMES_SEM_CLUBE or _e_selecao(vinculos[0]):
+    # A ordem entre seleção e clube depende do save. Quem está nos agentes livres não tem clube.
+    if any(vinculo["team_id"] in TIMES_SEM_CLUBE for vinculo in vinculos):
         return None
-    return vinculos[0]
+    return next((vinculo for vinculo in vinculos if not _e_selecao(vinculo)), None)
 
 
 def _genero(vinculos: list[dict[str, Any]]) -> str | None:
@@ -155,7 +155,7 @@ def converter_jogador(jogador: dict[str, Any]) -> dict[str, Any]:
     """Um jogador decodificado pelo Scoutlas no formato JogadorSave."""
     campos, vinculos = jogador["fields"], jogador["links"]
     clube = _clube_do_jogador(vinculos)
-    academia = bool(vinculos) and vinculos[0]["team_id"] == fc27_save.LEGACY_YOUTH_POOL_TEAM_ID
+    academia = bool(clube) and clube["team_id"] == fc27_save.LEGACY_YOUTH_POOL_TEAM_ID
     if academia:
         clube = None
     dono = campos.get("parent_club_id")

@@ -88,6 +88,27 @@ def test_jogadora_livre_com_selecao_continua_sem_clube():
     assert converter_jogador(jogador_falso(vinculos))["clube"] is None
 
 
+SELECAO = link(1600, team_name="Seleção Inventada", league_name="International", league_key=77)
+SELECAO_FEMININA = link(1601, team_name="Seleção Inventada", league_name="International Women",
+                        league_key=2137, gender="WOMEN")
+RESTO_DO_MUNDO = link(1500, team_name="Clube Inventado", league_name="Rest of World Men", league_key=77)
+
+
+@pytest.mark.parametrize("vinculos", [[SELECAO, RESTO_DO_MUNDO], [RESTO_DO_MUNDO, SELECAO],
+                                      [SELECAO_FEMININA, RESTO_DO_MUNDO], [RESTO_DO_MUNDO, SELECAO_FEMININA]])
+def test_selecao_e_ignorada_em_qualquer_ordem(vinculos):
+    assert converter_jogador(jogador_falso(vinculos))["clubeId"] == 1499
+
+
+@pytest.mark.parametrize("vinculos", [
+    [SELECAO_FEMININA, link(131367, gender=None)], [link(131367, gender=None), SELECAO_FEMININA],
+    [RESTO_DO_MUNDO, link(111591, gender=None)], [link(111591, gender=None), RESTO_DO_MUNDO],
+    [SELECAO_FEMININA],
+])
+def test_agente_livre_ou_so_selecao_fica_sem_clube(vinculos):
+    assert converter_jogador(jogador_falso(vinculos))["clube"] is None
+
+
 @pytest.mark.parametrize(("time_livre", "genero"), [(111591, "M"), (131367, "F")])
 def test_agente_livre_tem_genero(time_livre, genero):
     # O Scoutlas entrega o vínculo sem gênero; o grupo de agentes livres diz qual é.

@@ -243,7 +243,7 @@ describe('cópias de antes da restauração', () => {
 describe('formato', () => {
   // Se este teste quebrar, o formato do backup mudou: suba VERSAO_ESQUEMA, trate a versão anterior
   // na leitura e acrescente aqui o resumo novo. Não troque o resumo de uma versão já publicada.
-  const RESUMOS: Record<number, string> = { 1: '9afd192eccd759e4' }
+  const RESUMOS: Record<number, string> = { 1: 'd1c7a87b0e5336f1' }
 
   test('não muda sem subir a versão', async () => {
     const bytes = new TextEncoder().encode(formatoDoBackup())

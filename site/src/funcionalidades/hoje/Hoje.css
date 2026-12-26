@@ -45,6 +45,14 @@
   padding-block: 20px var(--e12);
 }
 .hoje h2 { margin-bottom: var(--e3); }
+.hoje h2.hoje-opcoes { margin-top: var(--e8); }
+.opcoes { display: grid; gap: var(--e3); justify-items: start; }
+.opcoes form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e2); }
+.opcoes form label { display: grid; gap: var(--e1); }
+.opcoes form p { width: 100%; color: var(--secundario); font-size: var(--t-pequeno); }
+.opcoes [role='status']:empty { display: none; }
+.opcoes .marcar { display: flex; align-items: center; gap: var(--e2); min-height: var(--alvo); }
+.opcoes .marcar input { width: 20px; height: 20px; accent-color: var(--botao); }
 .hoje .nota { color: var(--secundario); }
 .hoje-erro { padding-block: var(--e4); color: var(--erro); }
 

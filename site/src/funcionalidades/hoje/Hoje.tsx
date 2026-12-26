@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Partida } from '../../dados/modelos'
 import { useRepo } from '../../dados/useRepo'
+import { ehClassico } from '../../dominio/adversario'
 import { comMaiuscula, diaEMes, diaPorExtenso } from '../../dominio/datas'
-import { RODADAS, type Jogado } from '../../dominio/mar'
+import { rodadasQueFaltam, type Jogado } from '../../dominio/mar'
 import { Vazio } from '../../estrutura/Pagina'
 import { Botao, BotaoLink } from '../../ui/Botao'
 import { formatarDinheiro, formatarDinheiroCurto } from '../../ui/dinheiro'
@@ -12,6 +13,7 @@ import { autoresDosGols, carregarHoje, type DadosDeHoje, type Subida } from './d
 import './Hoje.css'
 import { Importar } from './Importar'
 import { JogoAberto } from './JogoAberto'
+import { Opcoes } from './Opcoes'
 import { Placar } from './Placar'
 
 const MAXIMO_DE_PENDENCIAS = 3
@@ -27,8 +29,9 @@ const ondeEQuando = (jogo: Jogado) =>
   )
 
 function Numeros({ dados }: { dados: DadosDeHoje }) {
-  const { posicao, pontos, verba, moeda, ultimo, jogadores } = dados
-  const itens: [string, ReactNode][] = ultimo
+  const { posicao, pontos, verba, moeda, jogadores } = dados
+  const comecou = dados.ultimo !== null || posicao !== null || dados.semPlacar > 0
+  const itens: [string, ReactNode][] = comecou
     ? [['Posição', posicao === null ? null : `${posicao}º`], ['Pontos', pontos]]
     : [['Jogadores', jogadores]]
   itens.push([
@@ -45,13 +48,15 @@ function Numeros({ dados }: { dados: DadosDeHoje }) {
           </div>
         ))}
       </dl>
-      {ultimo && dados.tabelaDe && <p>Tabela de {diaEMes(dados.tabelaDe)}. Importe o save para atualizar.</p>}
+      {dados.pontosDosRegistros && <p>Pontos só dos jogos registrados.</p>}
+      {dados.tabelaDe && <p>Tabela de {diaEMes(dados.tabelaDe)}. Importe o save para atualizar.</p>}
     </div>
   )
 }
 
 /** Sem jogos, o topo anuncia a temporada na mesma letra do placar. */
 function Abertura({ dados }: { dados: DadosDeHoje }) {
+  const restam = rodadasQueFaltam(0, dados.semPlacar)
   return (
     <div>
       <p className="hoje-quando">
@@ -63,7 +68,10 @@ function Abertura({ dados }: { dados: DadosDeHoje }) {
         <p><span>Tenerife</span></p>
         <p className="placar-outro"><span>{dados.temporada}</span></p>
       </div>
-      <p className="hoje-gols">{RODADAS} rodadas pela frente. O primeiro placar entra aqui.</p>
+      <p className="hoje-gols">
+        {restam} {restam === 1 ? 'rodada' : 'rodadas'} pela frente.{' '}
+        {dados.semPlacar > 0 ? 'Os jogos já disputados estão sem placar conhecido.' : 'O primeiro placar entra aqui.'}
+      </p>
     </div>
   )
 }
@@ -83,7 +91,7 @@ function ProximoJogo({ jogo, hoje, registrar }: { jogo: Partida | null; hoje: st
         <b>{jogo.adversario}</b>
         {jogo.mando === 'casa' ? 'em casa' : 'fora'}
         {jogo.data && `, ${diaPorExtenso(jogo.data)}`}.
-        {/las palmas/i.test(jogo.adversario) && ' É o clássico.'}
+        {ehClassico(jogo.adversario) && ' É o clássico.'}
       </p>
       {(passou || jogo.tipo !== 'liga') && (
         <p className="nota">{passou ? 'O jogo já passou e está sem placar.' : jogo.competicao}</p>
@@ -157,20 +165,23 @@ export function Hoje({ registrar }: { registrar: () => void }) {
   const fechar = useCallback(() => setAberto(null), [])
   const vazio = dados?.vazio
   const estavaVazio = useRef(false)
-  // A primeira importação enche a página: mostre o começo dela, e não o botão que ficou no pé.
+  const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (vazio) estavaVazio.current = true
-    else if (vazio === false && estavaVazio.current) {
-      estavaVazio.current = false
-      window.scrollTo(0, 0)
-    }
   }, [vazio])
+  // A primeira importação enche a página: mostre o começo dela, e não o botão que ficou no pé.
+  const mostrarComeco = useCallback(() => {
+    if (!estavaVazio.current) return
+    estavaVazio.current = false
+    window.scrollTo(0, 0)
+    titulo.current?.focus({ preventScroll: true })
+  }, [])
   const autores = dados?.ultimo && autoresDosGols(dados.ultimo, dados.nomes)
 
   return (
     <div className="hoje">
       <div className="hoje-topo sobre-azul">
-        <h1 className="so-leitor" tabIndex={-1}>Hoje</h1>
+        <h1 ref={titulo} className="so-leitor" tabIndex={-1}>Hoje</h1>
         {dados?.ultimo && (
           <section aria-label="Último jogo">
             <p className="hoje-quando">{ondeEQuando(dados.ultimo)}</p>
@@ -181,7 +192,7 @@ export function Hoje({ registrar }: { registrar: () => void }) {
         {dados && !dados.ultimo && <Abertura dados={dados} />}
         {dados && !dados.vazio && <Numeros dados={dados} />}
       </div>
-      <LinhaDoMar jogos={dados?.liga ?? SEM_JOGOS} aoAbrir={setAberto} />
+      <LinhaDoMar jogos={dados?.liga ?? SEM_JOGOS} semPlacar={dados?.semPlacar} aoAbrir={setAberto} />
       {erro && <p className="hoje-erro" role="alert">Não foi possível ler os seus dados: {erro.message}</p>}
 
       {dados && !dados.vazio && (
@@ -205,7 +216,7 @@ export function Hoje({ registrar }: { registrar: () => void }) {
         <div className={dados.vazio ? 'hoje-corpo' : 'hoje-dados'}>
           <section key="importar">
             <h2>{dados.vazio ? 'Traga o seu save' : 'Atualizar com o save'}</h2>
-            <Importar />
+            <Importar aoImportar={mostrarComeco} />
           </section>
           {dados.vazio && (
             <section key="mao">
@@ -225,6 +236,8 @@ export function Hoje({ registrar }: { registrar: () => void }) {
           <section key="backup">
             <h2>{dados.vazio ? 'Já tem um backup?' : 'Backup'}</h2>
             <Backup />
+            <h2 className="hoje-opcoes">Opções</h2>
+            <Opcoes />
           </section>
         </div>
       )}

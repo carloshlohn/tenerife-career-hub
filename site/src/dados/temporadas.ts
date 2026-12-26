@@ -1,11 +1,13 @@
 // Gravações da temporada: jogo registrado à mão, desfazer, metas, encerramento e o que a crônica conta disso.
 // Formato de `dados` de cada acontecimento: src/dominio/narrativa.ts.
+import { SEM_NOME } from '../dominio/adversario'
 import { inicioDaTemporada, nomeDaTemporadaEm } from '../dominio/calendario'
 import { jaJogada, jogosEncerrados, type Jogado } from '../dominio/mar'
 import {
   jogoRepetido, marcosDaCarreira, metasDa, posicaoNaLiga, PRIMEIRA_TEMPORADA, resumir, sequencias, temporadaAtual, temporadaNova,
+  temporadaParcial,
 } from '../dominio/temporada'
-import { novoRegistro, type Acontecimento, type Meta, type Partida, type Temporada, type Texto } from './modelos'
+import { novoRegistro, type Acontecimento, type Meta, type Partida, type ResumoTemporada, type Temporada, type Texto } from './modelos'
 import { salvarPartidas } from './partidas'
 import { emTransacao, repos } from './repositorios'
 
@@ -22,6 +24,18 @@ export class ErroJogoRepetido extends Error {
   constructor(existente: Partida) {
     super('Este jogo já está guardado.')
     this.existente = existente
+  }
+}
+
+/** A data abriria outra temporada: pode ser um ano digitado errado, então quem chama confirma antes. */
+export class ErroOutraTemporada extends Error {
+  override readonly name = 'ErroOutraTemporada'
+  /** "2027/28". */
+  readonly nova: string
+
+  constructor(nova: string, atual: string) {
+    super(`Esta data é da temporada ${nova}, e a carreira está em ${atual}.`)
+    this.nova = nova
   }
 }
 
@@ -126,6 +140,8 @@ export interface Desfazer {
   gravada: Partida
   acontecimentos: Acontecimento[]
   textos: Texto[]
+  /** A temporada que ficou vazia e saiu porque o jogo mudou para outra. */
+  temporadaRemovida: Temporada | null
   /** Posição digitada antes, quando o registro a mudou. */
   posicao: { temporadaId: string; valor: number | null } | null
 }
@@ -143,12 +159,18 @@ export type PartidaDigitada = Omit<Partida, 'temporadaId' | 'sliderVersaoId' | '
 /**
  * Grava o jogo e os acontecimentos dele. Sem placar, ele fica marcado para completar depois.
  * De um jogo que veio do save, só muda o que o save não traz. `posicao` só entra quando foi digitada.
+ * `outraTemporada`: o usuário confirmou que a data começa uma temporada que ainda não existe.
  */
-export function registrarJogo(p: PartidaDigitada, posicao?: number | null): Promise<Desfazer> {
+export function registrarJogo(p: PartidaDigitada, posicao?: number | null, outraTemporada = false): Promise<Desfazer> {
   return emTransacao(async () => {
     const antes = (await repos.partidas.obter(p.id)) ?? null
     const doSave = antes?.chaveSave != null
-    const temporada = await abrir(await temporadaDe(doSave ? antes.data : p.data, antes?.temporadaId))
+    const destino = await temporadaDe(doSave ? antes.data : p.data, antes?.temporadaId)
+    const atual = temporadaAtual(await repos.temporadas.listar())
+    if (!outraTemporada && destino.id !== atual.id && !(await repos.temporadas.obter(destino.id))) {
+      throw new ErroOutraTemporada(nomeDaTemporadaEm(destino.inicio), nomeDaTemporadaEm(atual.inicio))
+    }
+    const temporada = await abrir(destino)
     if (!doSave) {
       const existente = jogoRepetido({ ...p, temporadaId: temporada.id }, await repos.partidas.listar())
       if (existente) throw new ErroJogoRepetido(existente)
@@ -159,7 +181,7 @@ export function registrarJogo(p: PartidaDigitada, posicao?: number | null): Prom
     const gravada: Partida = doSave
       ? {
           ...antes,
-          adversario: p.adversario,
+          adversario: antes.adversario === SEM_NOME ? p.adversario : antes.adversario,
           gols: antes.atuacoes.length > 0 ? antes.gols : p.gols,
           lesoes: p.lesoes, cartoes: p.cartoes, escalacao: p.escalacao, observacao: p.observacao ?? null,
         }
@@ -169,7 +191,7 @@ export function registrarJogo(p: PartidaDigitada, posicao?: number | null): Prom
           sliderVersaoId: jaContava ? antes.sliderVersaoId : temPlacar ? emUso : null,
           rascunho: !temPlacar,
         }
-    const desfazer: Desfazer = { id: p.id, antes, gravada, ...(await ligadosA(p.id)), posicao: null }
+    const desfazer: Desfazer = { id: p.id, antes, gravada, ...(await ligadosA(p.id)), temporadaRemovida: null, posicao: null }
 
     await salvarPartidas([gravada])
     // Sem data, `salvarPartidas` não conta o jogo na crônica: a data daqui só o põe em ordem.
@@ -189,6 +211,7 @@ export function registrarJogo(p: PartidaDigitada, posicao?: number | null): Prom
       await repos.temporadas.salvar({ ...temporada, posicaoDigitada: posicao })
     }
     await atualizarSequencias()
+    if (antes && antes.temporadaId !== temporada.id) desfazer.temporadaRemovida = await removerSeVazia(antes.temporadaId, true)
     return desfazer
   })
 }
@@ -199,6 +222,29 @@ async function removerLigados(partidaId: string) {
   await repos.acontecimentos.remover(acontecimentos.map((a) => a.id))
 }
 
+/**
+ * Apaga a temporada criada à mão que ficou sem nada: um ano digitado errado não pode virar a temporada atual.
+ * Com posição digitada ou verba, ela fica: só sai quando há como desfazer (`comDesfazer`) e está adiante da
+ * temporada em que o clube estaria sem ela, que é o caso do ano errado.
+ */
+export async function removerSeVazia(id: string, comDesfazer = false): Promise<Temporada | null> {
+  const temporada = await repos.temporadas.obter(id)
+  if (!temporada || !id.startsWith('temporada:') || temporada.encerrada) return null
+  if (temporada.posicaoDigitada !== null || temporada.verbaTransferencias !== null) {
+    const outras = (await repos.temporadas.listar()).filter((t) => t.id !== id)
+    if (!comDesfazer || temporada.inicio <= temporadaAtual(outras).inicio) return null
+  }
+  const comTemporada = [
+    repos.partidas, repos.importacoes, repos.fotos, repos.classificacoes, repos.transferencias, repos.lancamentos,
+    repos.alertas, repos.metas, repos.acontecimentos,
+  ]
+  for (const repo of comTemporada) {
+    if ((await repo.listar({ arquivados: true })).some((r) => r.temporadaId === id)) return null
+  }
+  await repos.temporadas.remover(id)
+  return temporada
+}
+
 /** Volta ao que era antes do registro: o jogo novo some, com os textos ligados a ele. */
 export function desfazerRegistro(d: Desfazer): Promise<void> {
   return emTransacao(async () => {
@@ -207,6 +253,7 @@ export function desfazerRegistro(d: Desfazer): Promise<void> {
       throw new ErroTemporada('O jogo mudou depois deste registro, então não dá mais para desfazer. Abra o jogo em Temporada para corrigir.')
     }
     await removerLigados(d.id)
+    if (d.temporadaRemovida) await repos.temporadas.salvar(d.temporadaRemovida)
     if (d.antes) await repos.partidas.salvar(d.antes)
     else await repos.partidas.remover(d.id)
     await repos.acontecimentos.salvar(d.acontecimentos)
@@ -216,6 +263,7 @@ export function desfazerRegistro(d: Desfazer): Promise<void> {
       if (temporada) await repos.temporadas.salvar({ ...temporada, posicaoDigitada: d.posicao.valor })
     }
     await atualizarSequencias()
+    if (d.antes?.temporadaId !== d.gravada.temporadaId) await removerSeVazia(d.gravada.temporadaId)
   })
 }
 
@@ -230,6 +278,7 @@ export function apagarJogo(id: string): Promise<void> {
     await removerLigados(id)
     await repos.partidas.remover(id)
     await atualizarSequencias()
+    await removerSeVazia(partida.temporadaId)
   })
 }
 
@@ -272,8 +321,13 @@ export function encerrarTemporada(id: string, metas: Record<string, 'cumprida' |
       const situacao = metas[meta.id]
       if (situacao) await gravarMeta({ ...meta, situacao })
     }
-    const oficiais = jogosEncerrados(await repos.partidas.listar(), id).filter((j) => j.tipo !== 'amistoso')
-    const resumo = resumir(oficiais, posicaoNaLiga(await repos.classificacoes.listar(), temporada).valor)
+    const partidas = await repos.partidas.listar()
+    const classificacoes = await repos.classificacoes.listar()
+    const oficiais = jogosEncerrados(partidas, id).filter((j) => j.tipo !== 'amistoso')
+    const parcial = temporadaParcial(temporada, { partidas, classificacoes, importacoes: await repos.importacoes.listar() })
+    const resumo: ResumoTemporada = {
+      ...resumir(oficiais, posicaoNaLiga(classificacoes, temporada).valor), ...(parcial ? { parcial } : {}),
+    }
     const fim = await ultimoDia(id)
     await repos.temporadas.salvar({ ...temporada, encerrada: true, fim, resumo })
     await acertar(

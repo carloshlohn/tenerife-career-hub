@@ -1,17 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Cadastro } from '../funcionalidades/elenco/Cadastro'
+import { FormularioTransferencia } from '../funcionalidades/mercado/FormularioTransferencia'
 import { RegistrarJogo } from '../funcionalidades/temporada/Registrar'
-import { Botao, BotaoLink } from '../ui/Botao'
+import { Botao } from '../ui/Botao'
 import { Painel } from '../ui/Painel'
-import { Vazio } from './Pagina'
-import { AREAS, type Area } from './rotas'
+import type { Area } from './rotas'
 
 export type TipoRegistro = 'jogo' | 'transferencia' | 'jogador'
 
-const TIPOS: Record<TipoRegistro, { nome: string; detalhe: string; area: Area }> = {
-  jogo: { nome: 'Jogo', detalhe: 'Adversário, mando e placar', area: 'temporada' },
-  transferencia: { nome: 'Transferência', detalhe: 'Compra, venda, empréstimo ou jogador livre', area: 'mercado' },
-  jogador: { nome: 'Jogador', detalhe: 'Nome, posição, idade e overall', area: 'elenco' },
+const TIPOS: Record<TipoRegistro, { nome: string; detalhe: string }> = {
+  jogo: { nome: 'Jogo', detalhe: 'Adversário, mando e placar' },
+  transferencia: { nome: 'Transferência', detalhe: 'Compra, venda, empréstimo ou jogador livre' },
+  jogador: { nome: 'Jogador', detalhe: 'Nome, posição, idade e overall' },
 }
 
 interface Propriedades {
@@ -60,7 +60,6 @@ export function Registrar({ tipo: inicial, area, aoFechar }: Propriedades) {
   )
 }
 
-/** A tarefa 11 põe aqui o formulário da transferência. */
 function Formulario({ tipo, area, aoFechar, aoVoltar }: { tipo: TipoRegistro; area: Area; aoFechar: () => void; aoVoltar: () => void }) {
   if (tipo === 'jogador') {
     const concluir = () => {
@@ -69,22 +68,8 @@ function Formulario({ tipo, area, aoFechar, aoVoltar }: { tipo: TipoRegistro; ar
     }
     return <Cadastro aoSalvar={concluir} acao={<Botao onClick={aoVoltar}>Escolher outro registro</Botao>} />
   }
-  if (tipo === 'jogo') {
-    return <RegistrarJogo aoFechar={aoFechar} acao={<Botao tipo="discreto" onClick={aoVoltar}>Escolher outro registro</Botao>} />
-  }
-  const destino = AREAS.find((a) => a.chave === TIPOS[tipo].area)!
-  return (
-    <Vazio
-      acao={
-        <div className="acoes">
-          <Botao onClick={aoVoltar} data-foco-inicial>Escolher outro registro</Botao>
-          {destino.chave !== area && (
-            <BotaoLink href={`#/${destino.chave}`} onClick={aoFechar}>Ver {destino.nome}</BotaoLink>
-          )}
-        </div>
-      }
-    >
-      Este registro ainda não está disponível nesta versão do site.
-    </Vazio>
-  )
+  const voltar = <Botao tipo="discreto" onClick={aoVoltar}>Escolher outro registro</Botao>
+  return tipo === 'jogo'
+    ? <RegistrarJogo aoFechar={aoFechar} acao={voltar} />
+    : <FormularioTransferencia aoFechar={aoFechar} acao={voltar} />
 }

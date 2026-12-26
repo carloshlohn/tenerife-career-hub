@@ -4,13 +4,14 @@ import { useRepo } from '../../dados/useRepo'
 import { nomeDaTemporadaEm } from '../../dominio/calendario'
 import { diaEMes } from '../../dominio/datas'
 import { jogosEncerrados } from '../../dominio/mar'
-import { pontosDe, posicaoNaLiga, PRIMEIRA_TEMPORADA, resumir } from '../../dominio/temporada'
+import { pontosDe, posicaoNaLiga, PRIMEIRA_TEMPORADA, resumir, temporadaParcial } from '../../dominio/temporada'
 import { Assunto, Pagina, Vazio } from '../../estrutura/Pagina'
 import { useRota } from '../../estrutura/rotas'
 import { Botao, BotaoLink } from '../../ui/Botao'
 import { Classificacao } from './Classificacao'
 import { carregarTemporada, type DadosDaTemporada } from './dadosTemporada'
 import { Encerrar } from './Encerrar'
+import { Financas } from './Financas'
 import { Jogo, JogoNaoEncontrado } from './Jogo'
 import { Jogos } from './Jogos'
 import { Metas } from './Metas'
@@ -78,11 +79,16 @@ function Geral({ dados, ano, registrar }: { dados: DadosDaTemporada | undefined;
   const oficiais = temporada?.resumo ?? resumir(encerrados.filter((j) => j.tipo !== 'amistoso'), posicao?.valor)
   const pontos = posicao?.linha?.pontos ?? (daLiga.jogos > 0 ? pontosDe(daLiga) : null)
 
+  // Um resumo gravado como parcial continua assim, mesmo que os jogos cheguem depois.
+  const parcial = temporada !== undefined && dados !== undefined && (temporada.resumo?.parcial === true || temporadaParcial(temporada, dados))
+  const marca = parcial && <small className="temporada-parcial">parcial</small>
+  const pontosDosJogos = posicao?.linha == null && pontos !== null
+
   const numeros: [string, ReactNode][] = [
     ['Posição', oficiais.posicao === null ? null : `${oficiais.posicao}º`],
-    ['Pontos', pontos],
-    ['Vitórias, empates e derrotas', `${oficiais.vitorias}–${oficiais.empates}–${oficiais.derrotas}`],
-    ['Gols pró e contra', `${oficiais.golsPro}–${oficiais.golsContra}`],
+    [pontosDosJogos ? 'Pontos nos jogos registrados' : 'Pontos', pontos === null ? null : <>{pontos}{pontosDosJogos && marca}</>],
+    ['Vitórias, empates e derrotas', <>{oficiais.vitorias}–{oficiais.empates}–{oficiais.derrotas}{marca}</>],
+    ['Gols pró e contra', <>{oficiais.golsPro}–{oficiais.golsContra}{marca}</>],
   ]
   return (
     <>
@@ -129,6 +135,7 @@ function Geral({ dados, ano, registrar }: { dados: DadosDaTemporada | undefined;
             ))}
           </dl>
         )}
+        {encerrados.length > 0 && parcial && <p className="temporada-porque">Parcial: faltam jogos ou estatísticas que o save não trouxe.</p>}
       </header>
       {temporada && posicao && (
         <div className="temporada-corpo">
@@ -146,6 +153,9 @@ function Geral({ dados, ano, registrar }: { dados: DadosDaTemporada | undefined;
             </Assunto>
             <Assunto titulo="Sliders">
               <ResumoSliders />
+            </Assunto>
+            <Assunto titulo="Finanças">
+              <Financas key={temporada.id} temporada={temporada} atual={temporada.id === dados.atual.id} />
             </Assunto>
           </div>
         </div>

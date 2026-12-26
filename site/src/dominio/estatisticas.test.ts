@@ -131,3 +131,10 @@ test('tabela com mais jogos que os guardados e temporada sem o save do fim', () 
   const fontes = { partidas: [completo], importacoes: [], temporadaId: 't1', jogosNaTabela: null, fimNaoImportado: true }
   expect(totaisParciais(ELE, fontes)).toEqual({ oficiais: true, amistosos: true })
 })
+
+test('save sem estatísticas deixa a temporada parcial até chegar um com elas', () => {
+  const sem = importacao({ estatisticasLidas: false, criadoEm: '2026-10-01T00:00:00.000Z' })
+  const com = importacao({ criadoEm: '2026-11-01T00:00:00.000Z' })
+  expect(parciais([completo], [{ ...sem, jogosNaoLidos: [] }])).toEqual({ oficiais: true, amistosos: true })
+  expect(parciais([completo], [{ ...sem, jogosNaoLidos: [] }, { ...com, jogosNaoLidos: [] }])).toEqual(NENHUM)
+})

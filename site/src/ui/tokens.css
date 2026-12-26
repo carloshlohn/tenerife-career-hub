@@ -37,13 +37,6 @@
   --botao-sobre: light-dark(#0a45c2, #2f66e0);
   --foco: light-dark(#0033a0, #8fc1ff); /* sobre azul, a classe .sobre-azul troca por branco */
 
-  /* Apelidos dos nomes antigos. Saem na tarefa 15; não use em código novo. */
-  --fundo: var(--espuma);
-  --superficie: var(--papel);
-  --divisoria: var(--linha);
-  --alerta: var(--erro);
-  --marco: var(--destaque);
-
   --fonte-display: 'Anybody Variable', 'Asap', system-ui, sans-serif;
   --fonte: 'Asap', system-ui, sans-serif;
   --fonte-dados: 'Asap Condensed', 'Asap', system-ui, sans-serif;

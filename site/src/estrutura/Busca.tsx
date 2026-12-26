@@ -18,8 +18,13 @@ function useResultados(termo: string) {
       const guardar = (resultados: ResultadoDeBusca[]) => {
         if (valendo) setGrupos((atuais) => Object.assign([...atuais], { [i]: { nome: fonte.nome, termo, resultados } }))
       }
-      const resposta = fonte.buscar(termo)
-      // Uma fonte que falha não derruba as outras.
+      // Uma fonte que falha, na hora ou depois, não derruba as outras.
+      let resposta: ReturnType<typeof fonte.buscar>
+      try {
+        resposta = fonte.buscar(termo)
+      } catch {
+        resposta = []
+      }
       if (resposta instanceof Promise) resposta.then(guardar, () => guardar([]))
       else guardar(resposta)
     })

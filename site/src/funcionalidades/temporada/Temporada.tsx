@@ -6,6 +6,7 @@ import { diaEMes } from '../../dominio/datas'
 import { jogosEncerrados } from '../../dominio/mar'
 import { pontosDe, posicaoNaLiga, PRIMEIRA_TEMPORADA, resumir, temporadaParcial } from '../../dominio/temporada'
 import { Assunto, Pagina, Vazio } from '../../estrutura/Pagina'
+import { SLIDERS_LIGADOS } from '../../estrutura/recursos'
 import { useRota } from '../../estrutura/rotas'
 import { Botao, BotaoLink } from '../../ui/Botao'
 import { Classificacao } from './Classificacao'
@@ -42,6 +43,11 @@ export function Temporada({ registrar }: { registrar: () => void }) {
   const { dados, erro } = useRepo(carregarTemporada)
   const jogoAberto = resto[0] === 'jogo' ? resto[1] : undefined
 
+  const paginaDeSliders = resto[0] === 'sliders'
+  useEffect(() => {
+    if (paginaDeSliders && !SLIDERS_LIGADOS) window.location.replace('#/temporada')
+  }, [paginaDeSliders])
+
   // Dentro da área, o topo e o foco são acertados aqui.
   const anterior = useRef(jogoAberto)
   useEffect(() => {
@@ -51,7 +57,7 @@ export function Temporada({ registrar }: { registrar: () => void }) {
     document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
   }, [jogoAberto])
 
-  if (resto[0] === 'sliders') return <PaginaSliders />
+  if (paginaDeSliders && SLIDERS_LIGADOS) return <PaginaSliders />
   if (erro) {
     return (
       <Pagina titulo={`Temporada ${nomeDaTemporadaEm(PRIMEIRA_TEMPORADA)}`} resumo="Jogos, tabela e metas.">
@@ -152,9 +158,11 @@ function Geral({ dados, ano, registrar }: { dados: DadosDaTemporada | undefined;
             <Assunto titulo="Metas">
               <Metas key={temporada.id} temporada={temporada} guardadas={dados.metas} />
             </Assunto>
-            <Assunto titulo="Sliders">
-              <ResumoSliders />
-            </Assunto>
+            {SLIDERS_LIGADOS && (
+              <Assunto titulo="Sliders">
+                <ResumoSliders />
+              </Assunto>
+            )}
             <Assunto titulo="Finanças">
               <Financas key={temporada.id} temporada={temporada} atual={temporada.id === dados.mostrada.id} />
             </Assunto>

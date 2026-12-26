@@ -1,6 +1,6 @@
 # CD Tenerife Career Hub
 
-Site pessoal para planejar e registrar uma carreira de treinador com o CD Tenerife no EA SPORTS FC 27 (PC): elenco e evolução, busca de contratações com o motivo, jogos, sliders e a história do clube.
+Site pessoal para planejar e registrar uma carreira de treinador com o CD Tenerife no EA SPORTS FC 27 (PC): elenco e evolução, busca de contratações com o motivo, jogos, estatísticas e a história do clube.
 
 Projeto de torcedor. Não tem vínculo com o CD Tenerife nem com a EA.
 

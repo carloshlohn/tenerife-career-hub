@@ -4,20 +4,19 @@ import type { Formacao, Titulares } from '../../dados/modelos'
 import { atuaNaPosicao, observar } from '../../dominio/diretor'
 import { encaixe, idade, rotuloPotencial } from '../../dominio/encaixe'
 import { escalar, lugares, nomeDaVaga, preencherVagas, titularesNa } from '../../dominio/escalacao'
-import { maioresMudancas, resumoTemporada, totaisParciais } from '../../dominio/estatisticas'
+import { maioresMudancas } from '../../dominio/estatisticas'
 import { FORMACOES, POSICAO } from '../../dominio/formacoes'
 import { funcaoDe } from '../../dominio/perfis'
 import { Assunto, Vazio } from '../../estrutura/Pagina'
 import { Botao, BotaoLink } from '../../ui/Botao'
 import { Tabela } from '../../ui/Tabela'
 import { CampoTatico } from './CampoTatico'
-import { COLUNAS_DA_TEMPORADA, COLUNAS_DA_TEMPORADA_ESTREITAS, colunasDaFicha, colunasDaPosicao, type Linha } from './colunas'
+import { colunasDaFicha, colunasDaPosicao, type Linha } from './colunas'
 import { Comparacao } from './Comparacao'
-import { dadosDe, dataCurta, fontesDosTotais, nomeDe, taticaVazia, umaCasa, usarTatica, type DadosDoElenco } from './dadosElenco'
+import { dadosDe, nomeDe, taticaVazia, umaCasa, usarTatica, type DadosDoElenco } from './dadosElenco'
 import { Mudancas } from './Mudancas'
 import { maisUrgente, Observacoes } from './Observacoes'
 import { Pesos } from './Pesos'
-import { useJanela } from './useJanela'
 
 const abrirJogador = (l: Linha) => { window.location.hash = `#/elenco/${l.chave}` }
 const abrirPosicao = (chave: string | null) => {
@@ -34,13 +33,11 @@ interface Propriedades {
 }
 
 export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
-  const [modo, setModo] = useState<'ficha' | 'temporada'>('ficha')
   const [incluirOutros, setIncluirOutros] = useState(false)
   const [ajustando, setAjustando] = useState(false)
   const [falha, setFalha] = useState<string | null>(null)
   const titulo = useRef<HTMLHeadingElement>(null)
   const tituloDoCampo = useRef<HTMLHeadingElement>(null)
-  const estreita = useJanela('(max-width: 899.98px)')
   const focarPosicao = useRef(false)
 
   const doElenco = useMemo(() => dados?.jogadores.filter((j) => j.noElenco) ?? [], [dados])
@@ -51,33 +48,19 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
   const aberta = ocupados.find((l) => l.vaga.chave === posicaoAberta) ?? null
   const mudancas = useMemo(() => (dados ? maioresMudancas(dados.fotos, dados.temporadaId) : []), [dados])
 
-  const temJogos = dados?.partidas.some((p) => p.temporadaId === dados.temporadaId && p.atuacoes.length > 0) ?? false
-  // Antes do primeiro jogo oficial, os números que existem são os da pré-temporada.
-  const soAmistosos = temJogos && !dados!.jogosNaTabela[dados!.temporadaId] &&
-    !dados!.partidas.some((p) => p.temporadaId === dados!.temporadaId && p.tipo !== 'amistoso' && p.atuacoes.length > 0)
   const base = useMemo(() => {
     if (!dados) return VAZIO
-    const mudancaDe = new Map(mudancas.map((m) => [m.jogadorChave, m.diferenca]))
     return doElenco.map((registro): Linha => {
       const j = dadosDe(registro)
-      const ref = { jogadorId: registro.jogadorId, jogadorChave: registro.id }
-      const resumo = resumoTemporada(ref, dados.partidas, dados.temporadaId)
-      const total = soAmistosos && resumo.amistosos ? resumo.amistosos : resumo.total
-      const parcial = totaisParciais(ref, fontesDosTotais(dados, dados.temporadaId))[soAmistosos ? 'amistosos' : 'oficiais']
-      // Zero só quando se sabe que é zero.
-      const semDado = !temJogos || (total.jogos === 0 && parcial)
       return {
         chave: registro.id, id: registro.jogadorId, nome: nomeDe(j), overall: j.overall,
-        mudanca: mudancaDe.get(registro.id) ?? null,
         posicoes: j.posicoes.map((p) => POSICAO[p].sigla).join(', ') || null,
         idade: idade(j, dados.hoje), potencial: j.potencial, cresce: rotuloPotencial(j, dados.hoje) === 'margem',
         salario: j.salario, contrato: j.contratoAte,
-        jogos: semDado ? null : total.jogos, gols: semDado ? null : total.gols,
-        assistencias: semDado ? null : total.assistencias, nota: total.nota, parcial,
         encaixe: null, diferenca: null, poucosDados: false, titular: false,
       }
     })
-  }, [dados, doElenco, mudancas, temJogos, soAmistosos])
+  }, [dados, doElenco])
 
   const linhas = useMemo(() => {
     if (!aberta) return base
@@ -108,16 +91,13 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
   const focarTitulo = () => titulo.current?.focus({ preventScroll: true })
 
   const chaveAberta = aberta?.vaga.chave ?? null
-  const temTemporada = temJogos || mudancas.length > 0
-  const naTemporada = modo === 'temporada' && temTemporada
   const moeda = dados?.moeda ?? '$'
   const colunas = useMemo(() => {
     if (chaveAberta !== null) {
       return colunasDaPosicao((id) => void gravar(tatica.formacao, escalar(tatica.titulares, chaveAberta, id), focarTitulo))
     }
-    if (!naTemporada) return colunasDaFicha(moeda)
-    return estreita ? COLUNAS_DA_TEMPORADA_ESTREITAS : COLUNAS_DA_TEMPORADA
-  }, [chaveAberta, naTemporada, estreita, moeda, tatica])
+    return colunasDaFicha(moeda)
+  }, [chaveAberta, moeda, tatica])
 
   // Vindo de uma observação, lá embaixo, o foco vai para a posição que se abriu.
   function mostrarPosicao() {
@@ -149,8 +129,6 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
   const urgente = maisUrgente(observacoes, ocupados)
   const temVaga = ocupados.some((l) => l.titular === null)
   const outraFormacao = (formacao: Formacao) => titularesNa(formacao, tatica, dados?.taticas ?? [], elenco, pesos)
-  const desde = mudancas.length === 0 ? undefined : dados?.fotos
-    .filter((f) => f.temporadaId === dados.temporadaId).map((f) => f.data).sort()[0]
   const semElenco = dados !== undefined && elenco.length === 0
   const chaveDe = (id: number | undefined) => doElenco.find((j) => j.jogadorId === id)?.id
 
@@ -218,23 +196,18 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
                 </div>
               )}
               <div className="lista-topo">
-                {temTemporada && (
-                  <div className="modos" role="group" aria-label="O que mostrar na lista">
-                    <button type="button" aria-pressed={!naTemporada} onClick={() => setModo('ficha')}>Ver ficha</button>
-                    <button type="button" aria-pressed={naTemporada} onClick={() => setModo('temporada')}>Ver temporada</button>
-                  </div>
-                )}
+                {dados && !semElenco && <BotaoLink href="#/estatisticas">Ver estatísticas</BotaoLink>}
                 <Botao className="ao-fim" onClick={registrar}>Registrar jogador</Botao>
               </div>
             </>
           )}
           <Tabela
-            key={chaveAberta ?? (naTemporada && estreita ? 'temporada-estreita' : modo)}
+            key={chaveAberta ?? 'ficha'}
             legenda={aberta ? `Opções para ${nomeDaVaga(aberta.vaga)}` : 'Jogadores do elenco'}
             colunas={colunas}
             linhas={linhas}
             idLinha={(l) => l.chave}
-            ordem={{ chave: aberta ? 'encaixe' : naTemporada && estreita ? 'jogos' : 'overall', sentido: 'decrescente' }}
+            ordem={{ chave: aberta ? 'encaixe' : 'overall', sentido: 'decrescente' }}
             aoAbrir={abrirJogador}
             selecionada={chaveDe(aberta ? aberta.titular?.id : urgente?.lugar.titular?.id)}
             vazio={
@@ -250,15 +223,7 @@ export function Lista({ dados, posicaoAberta, registrar }: Propriedades) {
               )
             }
           />
-          {!aberta && naTemporada && (
-            <p className="nota-de-rodape">
-              {desde && !estreita && `Evolução do overall desde ${dataCurta(desde)}. `}
-              {soAmistosos
-                ? 'Jogos, gols, assistências e nota dos amistosos do save. Com o primeiro jogo oficial, só os oficiais contam aqui.'
-                : temJogos && 'Jogos, gols, assistências e nota: só jogos oficiais do save. Os amistosos ficam na ficha de cada jogador.'}
-            </p>
-          )}
-          {!aberta && !naTemporada && base.some((l) => l.cresce) && (
+          {!aberta && base.some((l) => l.cresce) && (
             <p className="nota-de-rodape">Potencial em azul: ainda pode crescer (até 24 anos).</p>
           )}
         </section>

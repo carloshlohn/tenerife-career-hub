@@ -92,7 +92,7 @@ export interface ResumoJogador {
 
 type Atuacao = Partida['atuacoes'][number]
 
-function somar(atuacoes: Atuacao[]): Numeros {
+export function somar(atuacoes: Atuacao[]): Numeros {
   const minutos = atuacoes.flatMap((a) => (a.minutos === null ? [] : [a.minutos]))
   const comNota = atuacoes.filter((a) => a.nota !== null)
   const soma = (valores: number[]) => valores.reduce((total, valor) => total + valor, 0)

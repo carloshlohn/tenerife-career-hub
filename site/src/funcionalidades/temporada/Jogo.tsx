@@ -4,6 +4,7 @@ import type { Partida } from '../../dados/modelos'
 import { apagarJogo } from '../../dados/temporadas'
 import { comMaiuscula, diaPorExtenso } from '../../dominio/datas'
 import { jaJogada } from '../../dominio/mar'
+import { SLIDERS_LIGADOS } from '../../estrutura/recursos'
 import { Botao, BotaoLink } from '../../ui/Botao'
 import { Campo } from '../../ui/Campo'
 import { Painel } from '../../ui/Painel'
@@ -28,7 +29,7 @@ export function Jogo({ jogo, dados }: { jogo: Partida; dados: DadosDaTemporada }
   const doSave = jogo.chaveSave !== null
   const autores = jogado && autoresDosGols(jogo, dados.nomes)
   const nomeDe = (id: number, chave?: string) => (chave && dados.nomes.get(chave)) || `Jogador ${id}`
-  const slider = dados.sliders.find((s) => s.id === jogo.sliderVersaoId)
+  const slider = SLIDERS_LIGADOS && dados.sliders.find((s) => s.id === jogo.sliderVersaoId)
 
   const competicao = jogo.tipo === 'liga'
     ? [jogo.competicao, jogado ? nomeDoJogo(jogo, numeros)?.toLowerCase() : jogo.rodada && `rodada ${jogo.rodada}`]
@@ -82,7 +83,7 @@ export function Jogo({ jogo, dados }: { jogo: Partida; dados: DadosDaTemporada }
         <section className="jogo-anotado">
           <h2>Suas anotações</h2>
           <Rotulo natureza="jogo" entrada="manual" />
-          <Anotacoes jogo={jogo} nomeDe={nomeDe} slider={slider?.nome} />
+          <Anotacoes jogo={jogo} nomeDe={nomeDe} slider={slider ? slider.nome : undefined} />
         </section>
         {jogo.escalacao && (
           <section className="jogo-escalacao">

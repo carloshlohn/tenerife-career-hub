@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
+import { SLIDERS_LIGADOS } from './recursos'
 
 export const AREAS = [
   { chave: 'hoje', nome: 'Hoje', conteudo: 'Próximo jogo, pendências e últimos acontecimentos' },
   { chave: 'elenco', nome: 'Elenco', conteudo: 'Jogadores, campo, táticas e profundidade por posição' },
+  { chave: 'estatisticas', nome: 'Estatísticas', conteudo: 'Números dos jogadores e do time na temporada' },
   { chave: 'mercado', nome: 'Mercado', conteudo: 'Necessidades, busca, observados e negociações' },
-  { chave: 'temporada', nome: 'Temporada', conteudo: 'Jogos, tabela, metas, finanças e sliders' },
+  { chave: 'temporada', nome: 'Temporada', conteudo: SLIDERS_LIGADOS ? 'Jogos, tabela, metas, finanças e sliders' : 'Jogos, tabela, metas e finanças' },
   { chave: 'historia', nome: 'História', conteudo: 'Crônica, temporadas, recordes e marcos do clube' },
 ] as const
 

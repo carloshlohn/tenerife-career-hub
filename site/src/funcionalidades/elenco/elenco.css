@@ -92,9 +92,6 @@ main:has(> .elenco) { max-width: none; padding: 0; }
 .elenco-lista:has(.aviso-diretor) .tabela-abre[aria-current] > :first-child { box-shadow: none; }
 
 .lista-topo, .posicao-titulo, .secao-topo, .lado-topo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); }
-.modos { display: flex; gap: var(--e4); }
-.modos button { min-height: var(--alvo); padding: 0; border: 0; background: none; color: var(--secundario); cursor: pointer; }
-.modos button[aria-pressed='true'] { color: var(--texto); font-weight: 600; box-shadow: inset 0 -3px var(--destaque); }
 
 .posicao-aberta { display: grid; gap: var(--e2); }
 .posicao-titulo { justify-content: space-between; }

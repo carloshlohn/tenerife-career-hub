@@ -75,6 +75,13 @@ async function registrarJogo(page: Page, adversario: string) {
   await painel.getByRole('button', { name: 'Concluir' }).click()
 }
 
+async function verEstatisticas(page: Page) {
+  await area(page, 'Estatísticas').click()
+  await expect(page.getByRole('table', { name: 'Números dos jogadores' }).getByRole('row').nth(1)).toBeVisible()
+  await page.getByRole('navigation', { name: 'Estatísticas' }).getByRole('link', { name: 'Time' }).click()
+  await expect(page.getByRole('table', { name: 'Contra a liga' })).toBeVisible()
+}
+
 async function buscarVolante(page: Page) {
   await area(page, 'Mercado').click()
   await page.getByRole('navigation', { name: 'Mercado' }).getByRole('link', { name: 'Buscar' }).click()
@@ -132,6 +139,7 @@ test('importar, registrar, buscar, negociar e restaurar; e tudo de novo sem rede
   await prontoSemRede(page)
 
   await importar(page, '2026-10-15')
+  await verEstatisticas(page)
   await registrarJogo(page, 'Ilha Serrana')
   await buscarVolante(page)
   await negocioComAlerta(page, 'Teste Zandrel')
@@ -145,6 +153,7 @@ test('importar, registrar, buscar, negociar e restaurar; e tudo de novo sem rede
   await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeAttached()
 
   await importar(page, '2026-11-15')
+  await verEstatisticas(page)
   await registrarJogo(page, 'Vale Inventado')
   await buscarVolante(page)
   await negocioComAlerta(page, 'Outro Quivaro')

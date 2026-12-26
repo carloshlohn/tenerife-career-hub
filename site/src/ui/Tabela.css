@@ -5,7 +5,9 @@
   overflow: hidden;
 }
 /* Quem usa a tabela pode mudar --tabela-altura. */
+/* `relative`: um texto só para leitor de tela, dentro da célula, não pode alargar a página. */
 .tabela-rolagem {
+  position: relative;
   overflow: auto;
   scrollbar-color: var(--contorno) var(--papel);
   max-height: var(--tabela-altura, max(320px, calc(100dvh - 190px - var(--barra-inferior))));

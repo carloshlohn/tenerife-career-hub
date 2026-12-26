@@ -9,13 +9,14 @@ beforeEach(() => {
 
 const navegacao = () => screen.getByRole('navigation', { name: 'Áreas' })
 
-test('começa em Hoje e mostra as cinco áreas', () => {
+test('começa em Hoje e mostra as seis áreas', () => {
   render(<App />)
   expect(screen.getByRole('heading', { level: 1, name: 'Hoje' })).toBeInTheDocument()
   const areas = within(navegacao()).getAllByRole('link')
   expect(areas.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
     ['Hoje', '#/hoje'],
     ['Elenco', '#/elenco'],
+    ['Estatísticas', '#/estatisticas'],
     ['Mercado', '#/mercado'],
     ['Temporada', '#/temporada'],
     ['História', '#/historia'],
@@ -25,6 +26,7 @@ test('começa em Hoje e mostra as cinco áreas', () => {
 
 test.each([
   ['#/elenco', 'Elenco'],
+  ['#/estatisticas', 'Estatísticas'],
   ['#/mercado', 'Mercado'],
   ['#/temporada', 'Temporada 2026/27'],
   ['#/historia', 'História'],

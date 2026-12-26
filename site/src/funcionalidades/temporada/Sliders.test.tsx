@@ -7,6 +7,9 @@ import { repos } from '../../dados/repositorios'
 import { Sliders } from './Sliders'
 import { Temporada } from './Temporada'
 
+// Desligados no site por enquanto (semSliders.test.tsx); aqui, como ficam ligados.
+vi.mock('../../estrutura/recursos', () => ({ SLIDERS_LIGADOS: true }))
+
 beforeEach(async () => {
   await db.delete()
   await db.open()

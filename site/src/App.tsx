@@ -7,6 +7,7 @@ import { Rodape } from './estrutura/Rodape'
 import { AREAS, useRota } from './estrutura/rotas'
 import './estrutura/estrutura.css'
 import { Elenco } from './funcionalidades/elenco/Elenco'
+import { Estatisticas } from './funcionalidades/estatisticas/Estatisticas'
 import { Historia } from './funcionalidades/historia/Historia'
 import { Hoje } from './funcionalidades/hoje/Hoje'
 import { Mercado } from './funcionalidades/mercado/Mercado'
@@ -64,6 +65,7 @@ export function App() {
       <main ref={principal}>
         {area === 'hoje' && <Hoje registrar={registrarJogo} />}
         {area === 'elenco' && <Elenco registrar={() => registrar('jogador')} />}
+        {area === 'estatisticas' && <Estatisticas />}
         {area === 'mercado' && <Mercado />}
         {area === 'temporada' && <Temporada registrar={registrarJogo} />}
         {area === 'historia' && <Historia registrar={registrarJogo} />}

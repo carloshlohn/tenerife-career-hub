@@ -54,33 +54,11 @@ test('jogador sem nome aparece como "Jogador" e o ID, e abre a página dele', as
   await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Jogador 900001' })).toHaveFocus())
 })
 
-test('a lista marca como parcial o total de quem tem jogo não lido', async () => {
-  await gravarCarreira({ incompleta: true })
-  const { incompletos } = (await repos.importacoes.listar())[0]!
+test('a lista leva às estatísticas, sem repetir a tabela delas', async () => {
+  await gravarCarreira()
   abrir()
-  await userEvent.click(await screen.findByRole('button', { name: 'Ver temporada' }))
-  const parciais = within(await lista()).getAllByText('parcial')
-  expect(incompletos).toHaveLength(1)
-  // Jogos, gols, assistências e nota.
-  expect(parciais).toHaveLength(4)
-})
-
-test('na pré-temporada, a lista mostra os números dos amistosos e diz isso', async () => {
-  const elenco = await gravarCarreira()
-  const atacante = daPosicao(elenco, 'ST')
-  const [modelo] = (await repos.partidas.listar()).filter((p) => p.atuacoes.length > 0)
-  await repos.partidas.remover((await repos.partidas.listar()).map((p) => p.id))
-  await repos.classificacoes.remover((await repos.classificacoes.listar()).map((c) => c.id))
-  const atuacao = { ...modelo!.atuacoes[0]!, jogadorId: atacante.id, jogadorChave: CHAVE(atacante), gols: 7, assistencias: 5, nota: 8.4 }
-  await repos.partidas.salvar({ ...modelo!, tipo: 'amistoso', atuacoesCompletas: true, atuacoes: [atuacao] })
-  abrir()
-  await userEvent.click(await screen.findByRole('button', { name: 'Ver temporada' }))
-  // A lista só desenha as linhas à vista: quem fez gol vai para o topo.
-  await userEvent.click(within(await lista()).getByRole('button', { name: /^Gols/ }))
-  const linha = await within(await lista()).findByRole('row', { name: new RegExp(atacante.nome!) })
-  const celulas = within(linha).getAllByRole('cell').map((c) => c.textContent)
-  expect(celulas.slice(-4)).toEqual(['1', '7', '5', '8,4'])
-  expect(screen.getByText(/Jogos, gols, assistências e nota dos amistosos/)).toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Ver estatísticas' })).toHaveAttribute('href', '#/estatisticas')
+  expect(within(await lista()).queryByRole('button', { name: /Gols|Nota/ })).not.toBeInTheDocument()
 })
 
 test('uma foto só pede outro save, sem gráfico', async () => {

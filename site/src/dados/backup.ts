@@ -2,6 +2,7 @@
 // O arquivo restaurado é entrada não confiável: tamanho limitado e cada registro validado antes de gravar.
 import { z } from 'zod'
 import { ATRIBUTOS, esquemaAtuacao, esquemaJogador, esquemaLinhaTabela } from '../contrato/arquivoSave'
+import { SLIDERS_LIGADOS } from '../estrutura/recursos'
 import { FORMACOES, MOEDAS, novoRegistro, type Preferencia } from './modelos'
 import { emTransacao, repos, type Repositorio } from './repositorios'
 
@@ -243,7 +244,7 @@ const ROTULOS: Record<Nome, string> = {
   lancamentos: 'Lançamentos',
   alertas: 'Alertas',
   metas: 'Metas',
-  sliders: 'Sliders',
+  sliders: SLIDERS_LIGADOS ? 'Sliders' : 'Ajustes do jogo',
   acontecimentos: 'Acontecimentos',
   textos: 'Textos',
   preferencias: 'Preferências',

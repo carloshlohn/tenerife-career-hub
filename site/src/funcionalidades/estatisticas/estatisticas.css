@@ -1,0 +1,76 @@
+.estatisticas-topo, .estatisticas-corpo { padding-inline: max(var(--margem), (100% - var(--largura)) / 2 + var(--margem)); }
+.estatisticas-topo { display: grid; gap: var(--e4); padding-block: var(--e6) var(--e8); }
+.estatisticas-topo > p { max-width: 70ch; color: var(--sobre-azul-2); }
+.estatisticas-titulo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--e3) var(--e8); }
+.estatisticas-titulo h1 { overflow-wrap: anywhere; }
+.estatisticas-filtros { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.estatisticas-filtros select { color: var(--texto); font-weight: 600; }
+.estatisticas-jogos { display: flex; border-radius: 99px; box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.5); }
+.estatisticas-jogos button { min-height: var(--alvo); padding: 0 var(--e4); border: 0; border-radius: 99px; background: none; font-size: 0.9375rem; font-weight: 600; cursor: pointer; }
+.estatisticas-jogos [aria-pressed='true'] { background: var(--sobre-azul); color: var(--azul); }
+.estatisticas-abas { display: flex; gap: var(--e6); border-bottom: 1px solid rgb(255 255 255 / 0.25); }
+.estatisticas-abas a { display: flex; align-items: center; min-height: 44px; color: var(--sobre-azul-2); font-size: 1.0625rem; text-decoration: none; }
+.estatisticas-abas a[aria-current] { box-shadow: inset 0 -4px var(--sobre-azul); color: var(--sobre-azul); font-weight: 600; }
+.estatisticas-abas a:focus-visible { outline-offset: -3px; }
+
+.estatisticas-topo dl { margin: 0; }
+.estatisticas-topo dt { color: var(--sobre-azul-2); font-size: 0.9375rem; }
+.estatisticas-topo dd { margin: 0; }
+.estatisticas-destaques { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--e4) var(--e6); }
+.estatisticas-destaques dd:not(.estatisticas-detalhe, .estatisticas-falta) { font: 800 clamp(1.25rem, 2.3vw, 1.875rem) / 1.15 var(--fonte-display); overflow-wrap: anywhere; }
+.estatisticas-destaques dd a { text-decoration: underline transparent 2px; text-underline-offset: 4px; }
+@media (hover: hover) { .estatisticas-destaques dd a:hover { text-decoration-color: currentcolor; } }
+.estatisticas-topo .estatisticas-detalhe { color: var(--sobre-azul-2); }
+.estatisticas-numeros { display: flex; flex-wrap: wrap; gap: var(--e4) 40px; }
+.estatisticas-numeros dd { font: 700 2.25rem / 1.1 var(--fonte-display); font-stretch: 90%; white-space: nowrap; }
+.estatisticas-topo .estatisticas-falta { font: 400 1.0625rem / 2 var(--fonte); }
+
+.estatisticas-corpo { padding-block: var(--e6) var(--e12); }
+.estatisticas-cabeca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e4); margin-bottom: var(--e3); }
+.estatisticas-corpo .tabela-moldura { max-width: none !important; }
+.estatisticas-corpo .tabela .ausente { font-size: var(--t-pequeno); }
+
+.estatisticas-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e8) var(--e12); align-items: start; }
+.estatisticas-duas + .estatisticas-duas { margin-top: var(--e12); }
+.estatisticas-duas > .assunto { margin-top: 0; }
+.estatisticas-duas > div { min-width: 0; }
+.estatisticas-duas + .nota-de-rodape { max-width: 90ch; margin-top: var(--e8); }
+.estatisticas-duas .quadro :is(th, td) { height: 40px; }
+.estatisticas-duas .quadro tbody th { font: 400 1rem / 1.2 var(--fonte); }
+.estatisticas-duas .quadro th a, .estatisticas-lista a { font-weight: 600; text-decoration: underline var(--linha) 2px; text-underline-offset: 4px; }
+.estatisticas-duas .quadro strong { color: var(--destaque); font-weight: 600; }
+.com-barra { white-space: nowrap; }
+.com-barra i { display: inline-block; height: 8px; margin-left: var(--e2); border-radius: 0 4px 4px 0; background: var(--serie-1); }
+/* A barra cresce da mesma linha em todas: o espaço que sobra fica à direita dela. */
+.estatisticas-duas .quadro .com-barra { width: 132px; text-align: left; }
+.com-barra span { display: inline-block; width: 2.5rem; text-align: right; }
+.estatisticas-duas .participacao thead th:last-child { text-align: left; white-space: nowrap; }
+
+.forma { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.forma a { display: grid; justify-items: center; align-content: center; gap: var(--e1); min-width: 52px; min-height: 64px; border-radius: var(--raio); font-family: var(--fonte-dados); text-decoration: none; }
+@media (hover: hover) { .forma a:hover { background: var(--realce); } }
+.estatisticas-lista { margin: var(--e3) 0 0; }
+.estatisticas-lista > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--e4); padding: var(--e2) 0; border-bottom: 1px solid var(--linha); }
+.estatisticas-lista dt { color: var(--secundario); }
+.estatisticas-lista dd { margin: 0; font-weight: 600; }
+
+.grafico-legenda { display: flex; flex-wrap: wrap; gap: var(--e1) var(--e4); margin-bottom: var(--e2); font-size: var(--t-pequeno); }
+.grafico-legenda i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; border-radius: 3px; background: var(--serie); vertical-align: -1px; }
+.grafico-legenda i.traco { height: 2px; border-radius: 0; vertical-align: middle; }
+.grafico-coluna { fill: var(--serie); }
+.grafico-faixa { fill: var(--realce); }
+.estatisticas-corpo .grafico-ponto { stroke: var(--espuma); }
+.grafico-em-tabela { margin-top: var(--e2); }
+.grafico-em-tabela summary { min-height: var(--alvo); color: var(--destaque); font-weight: 600; line-height: var(--alvo); cursor: pointer; }
+
+@media (max-width: 899.98px) {
+  .estatisticas-duas { grid-template-columns: minmax(0, 1fr); }
+  .estatisticas-destaques { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 639.98px) {
+  /* A palavra inteira numa linha. */
+  .estatisticas-titulo h1 { font-size: min(2.25rem, 10vw); }
+  .estatisticas-numeros { gap: var(--e3) 28px; }
+  .estatisticas-numeros dd { font-size: 1.75rem; }
+  .estatisticas-jogos button { padding: 0 var(--e3); }
+}

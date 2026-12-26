@@ -101,19 +101,23 @@ export function posicaoNaLiga(classificacoes: Classificacao[], temporada: Tempor
 /** Ninguém do elenco: só interessa o que falta à temporada inteira. */
 const NINGUEM = { jogadorId: 0, jogadorChave: '' }
 
-/** Se a soma dos jogos oficiais pode estar incompleta. Jogo digitado conta como guardado: o placar dele basta. */
-export function temporadaParcial(
-  temporada: Temporada,
-  { partidas, importacoes, classificacoes }: { partidas: Partida[]; importacoes: Importacao[]; classificacoes: Classificacao[] },
-): boolean {
+interface FontesDaTemporada { partidas: Partida[]; importacoes: Importacao[]; classificacoes: Classificacao[] }
+
+/** Se faltam jogos à temporada, oficiais e amistosos. Jogo digitado conta como guardado: o placar dele basta. */
+export function jogosQueFaltam(
+  temporada: Temporada, { partidas, importacoes, classificacoes }: FontesDaTemporada,
+): { oficiais: boolean; amistosos: boolean } {
   return totaisParciais(NINGUEM, {
     partidas: partidas.filter(jaJogada).map((p) => ({ ...p, chaveSave: p.chaveSave ?? p.id })),
     importacoes,
     temporadaId: temporada.id,
     jogosNaTabela: posicaoNaLiga(classificacoes, temporada).linha?.jogos ?? null,
     fimNaoImportado: temporada.fimNaoImportado,
-  }).oficiais
+  })
 }
+
+/** Se a soma dos jogos oficiais pode estar incompleta. */
+export const temporadaParcial = (temporada: Temporada, fontes: FontesDaTemporada): boolean => jogosQueFaltam(temporada, fontes).oficiais
 
 /**
  * O número da rodada de cada jogo da liga encerrado: o digitado ou o seguinte ao do jogo anterior. `ligaEmOrdem`: uma

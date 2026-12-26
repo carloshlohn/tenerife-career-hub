@@ -1,15 +1,14 @@
-// As linhas da lista do elenco e as colunas de cada modo: ficha, temporada e opções para uma posição.
+// As linhas da lista do elenco e as colunas de cada modo: ficha e opções para uma posição.
 import type { Moeda } from '../../dados/modelos'
 import { formatarDinheiro } from '../../ui/dinheiro'
 import type { Coluna } from '../../ui/Tabela'
-import { comSinal, umaCasa } from './dadosElenco'
+import { umaCasa } from './dadosElenco'
 
 export interface Linha {
   chave: string
   id: number
   nome: string
   overall: number
-  mudanca: number | null
   posicoes: string | null
   idade: number | null
   potencial: number | null
@@ -17,12 +16,6 @@ export interface Linha {
   cresce: boolean
   salario: number | null
   contrato: number | null
-  /** `null` quando não há jogos do save, ou quando ele pode faltar em todos. */
-  jogos: number | null
-  gols: number | null
-  assistencias: number | null
-  nota: number | null
-  parcial: boolean
   /** Na posição aberta; `null` fora dela ou sem atributos. */
   encaixe: number | null
   diferenca: number | null
@@ -30,17 +23,11 @@ export interface Linha {
   titular: boolean
 }
 
-const comParcial = (valor: number | string, parcial: boolean) =>
-  parcial ? <>{valor} <span className="parcial">parcial</span></> : valor
-
 const NOME: Coluna<Linha> = { chave: 'nome', titulo: 'Jogador', valor: (l) => l.nome, largura: 154 }
 const POSICOES: Coluna<Linha> = { chave: 'posicao', titulo: 'Posição', valor: (l) => l.posicoes, largura: 84 }
 const IDADE: Coluna<Linha> = { chave: 'idade', titulo: 'Idade', valor: (l) => l.idade, numerica: true, largura: 62 }
 const OVERALL: Coluna<Linha> = {
   chave: 'overall', titulo: 'Overall', valor: (l) => l.overall, numerica: true, destaque: true, largura: 88,
-}
-const EVOLUCAO: Coluna<Linha> = {
-  chave: 'evolucao', titulo: 'Evolução', valor: (l) => l.mudanca, celula: (l) => comSinal(l.mudanca!), numerica: true, largura: 82,
 }
 const POTENCIAL: Coluna<Linha> = {
   chave: 'potencial', titulo: 'Potencial', valor: (l) => l.potencial, numerica: true, largura: 88,
@@ -55,23 +42,6 @@ export const colunasDaFicha = (moeda: Moeda): Coluna<Linha>[] => [
     celula: (l) => formatarDinheiro(l.salario, moeda),
   },
   CONTRATO,
-]
-
-/** A nota é a única que pode faltar, e "não informado" pede mais espaço. */
-const numerosDaTemporada = (largura: number, daNota: number): Coluna<Linha>[] => [
-  { chave: 'jogos', titulo: 'Jogos', valor: (l) => l.jogos, celula: (l) => comParcial(l.jogos!, l.parcial), numerica: true, largura },
-  { chave: 'gols', titulo: 'Gols', valor: (l) => l.gols, celula: (l) => comParcial(l.gols!, l.parcial), numerica: true, largura },
-  {
-    chave: 'assistencias', titulo: 'Assist.', valor: (l) => l.assistencias, celula: (l) => comParcial(l.assistencias!, l.parcial),
-    numerica: true, largura,
-  },
-  { chave: 'nota', titulo: 'Nota', valor: (l) => l.nota, celula: (l) => comParcial(umaCasa(l.nota!), l.parcial), numerica: true, largura: daNota },
-]
-
-export const COLUNAS_DA_TEMPORADA: Coluna<Linha>[] = [NOME, POSICOES, OVERALL, EVOLUCAO, ...numerosDaTemporada(60, 84)]
-/** Sem posição, overall e evolução, que estão na ficha, no campo e em altas e quedas: os números cabem sem rolar. */
-export const COLUNAS_DA_TEMPORADA_ESTREITAS: Coluna<Linha>[] = [
-  { ...NOME, largura: 100 }, ...numerosDaTemporada(56, 74),
 ]
 
 export const colunasDaPosicao = (escalar: (jogadorId: number) => void): Coluna<Linha>[] => [

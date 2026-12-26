@@ -10,6 +10,8 @@ export interface Coluna<L> {
   valor: (linha: L) => string | number | null
   /** Desenho próprio da célula; não é chamado quando o valor é `null`. */
   celula?: (linha: L) => ReactNode
+  /** O que mostrar quando o valor é `null`, no lugar de "não informado". */
+  ausente?: (linha: L) => ReactNode
   /** Em px. Padrão: 168 na primeira coluna e 96 nas demais, onde cabe "não informado". */
   largura?: number
   /** Alinha à direita e começa a ordenar do maior para o menor. */
@@ -36,6 +38,8 @@ interface Propriedades<L> {
   idLinha: (linha: L) => string | number
   /** Ordem inicial. Sem ela, vale a ordem de `linhas` até o usuário escolher uma coluna. */
   ordem?: Ordem
+  /** Linhas que ficam no fim em qualquer ordem. Mantenha a função estável, como as colunas. */
+  porUltimo?: (linha: L) => boolean
   aoAbrir?: (linha: L) => void
   /** `idLinha` da linha aberta ao lado. */
   selecionada?: string | number | null
@@ -54,12 +58,14 @@ const comparador = new Intl.Collator('pt-BR', { numeric: true })
 /** Altura das linhas, em px: serve para o mouse e para o dedo. */
 const ALTURA_LINHA = 44
 
-function ordenar<L>(linhas: L[], valorDe: Coluna<L>['valor'] | undefined, sentido: Ordem['sentido'] | undefined): L[] {
+function ordenar<L>(linhas: L[], valorDe: Coluna<L>['valor'] | undefined, sentido: Ordem['sentido'] | undefined, porUltimo?: (linha: L) => boolean): L[] {
   if (!valorDe) return linhas
   const sinal = sentido === 'decrescente' ? -1 : 1
   return linhas
     .map((linha) => ({ linha, valor: valorDe(linha) }))
     .sort((a, b) => {
+      const noFim = porUltimo ? Number(porUltimo(a.linha)) - Number(porUltimo(b.linha)) : 0
+      if (noFim !== 0) return noFim
       // Ausente fica no fim nos dois sentidos.
       if (a.valor === null || b.valor === null) return Number(a.valor === null) - Number(b.valor === null)
       if (typeof a.valor === 'number' && typeof b.valor === 'number') return sinal * (a.valor - b.valor)
@@ -68,7 +74,7 @@ function ordenar<L>(linhas: L[], valorDe: Coluna<L>['valor'] | undefined, sentid
     .map(({ linha }) => linha)
 }
 
-export function Tabela<L>({ legenda, colunas, linhas, idLinha, ordem: inicial, aoAbrir, selecionada, vazio }: Propriedades<L>) {
+export function Tabela<L>({ legenda, colunas, linhas, idLinha, ordem: inicial, porUltimo, aoAbrir, selecionada, vazio }: Propriedades<L>) {
   const rolagem = useRef<HTMLDivElement>(null)
   const [ordem, setOrdem] = useState(inicial)
   const [ativa, setAtiva] = useState(0)
@@ -76,8 +82,8 @@ export function Tabela<L>({ legenda, colunas, linhas, idLinha, ordem: inicial, a
 
   const valorDaOrdem = colunas.find((c) => c.chave === ordem?.chave)?.valor
   const ordenadas = useMemo(
-    () => ordenar(linhas, valorDaOrdem, ordem?.sentido),
-    [linhas, valorDaOrdem, ordem?.sentido],
+    () => ordenar(linhas, valorDaOrdem, ordem?.sentido, porUltimo),
+    [linhas, valorDaOrdem, ordem?.sentido, porUltimo],
   )
   const total = ordenadas.length
   const linhaAtiva = Math.min(ativa, Math.max(total - 1, 0))
@@ -198,7 +204,7 @@ export function Tabela<L>({ legenda, colunas, linhas, idLinha, ordem: inicial, a
                   >
                     {colunas.map((c, i) => {
                       const valor = c.valor(linha)
-                      const conteudo = <Valor>{valor === null ? null : (c.celula?.(linha) ?? valor)}</Valor>
+                      const conteudo = <Valor>{valor === null ? c.ausente?.(linha) : (c.celula?.(linha) ?? valor)}</Valor>
                       if (i > 0) {
                         return <td key={c.chave} className={classeDe(c)}>{conteudo}</td>
                       }
